@@ -1,280 +1,674 @@
 extends Node3D
-## Builds the whole store procedurally: world, camera, HUD, stations, unlock pads and customer spawner.
+## Builds the shop and runs the session: stations from the unlock chain, pads, customers, staff,
+## the camera, the HUD, the guide arrow and timed events (gifts, rush hour, VIPs).
 
-const PlayerScript := preload("res://scripts/player.gd")
-const ProducerScript := preload("res://scripts/producer.gd")
-const ShelfScript := preload("res://scripts/shelf.gd")
-const CashierScript := preload("res://scripts/cashier.gd")
-const CustomerScript := preload("res://scripts/customer.gd")
-const UnlockScript := preload("res://scripts/unlock_zone.gd")
-const JoystickScript := preload("res://scripts/joystick.gd")
-const StaffScript := preload("res://scripts/staff.gd")
+const Content := preload("res://scripts/data/content.gd")
+const Models := preload("res://scripts/core/models.gd")
+const Nav := preload("res://scripts/core/nav.gd")
+const FX := preload("res://scripts/core/fx.gd")
+const IconBaker := preload("res://scripts/core/icon_baker.gd")
+const Icons := preload("res://scripts/ui/icons.gd")
+const UI := preload("res://scripts/ui/ui_kit.gd")
+const World := preload("res://scripts/world/world.gd")
+const Player := preload("res://scripts/actors/player.gd")
+const Customer := preload("res://scripts/actors/customer.gd")
+const Staff := preload("res://scripts/actors/staff.gd")
+const Producer := preload("res://scripts/stations/producer.gd")
+const Shelf := preload("res://scripts/stations/shelf.gd")
+const Machine := preload("res://scripts/stations/machine.gd")
+const Register := preload("res://scripts/stations/register.gd")
+const Trash := preload("res://scripts/stations/trash.gd")
+const UnlockPad := preload("res://scripts/stations/unlock_pad.gd")
+const Gift := preload("res://scripts/stations/gift.gd")
+const HUD := preload("res://scripts/ui/hud.gd")
+const Title := preload("res://scripts/ui/title.gd")
+const Panels := preload("res://scripts/ui/panels.gd")
 
-const CAM_OFFSET := Vector3(30, 35, 30)
-const ENTRANCE := Vector3(15, 0, 0)
+const CAM_DIR := Vector3(0.5, 0.7071, 0.5)  # 45 degrees down, looking toward -X -Z
+const CAM_DIST := 40.0
+const CAM_SIZE := 13.5
+const CAM_BOUNDS := Rect2(-14.0, -13.0, 34.0, 18.0)
 
-var player: CharacterBody3D
-var cam: Camera3D
-var cashier: Node3D
-var shelves: Array[Node3D] = []
-var producers: Array[Node3D] = []
-var _money_label: Label
-var _customers := 0
-var _started := false
+var nav: Nav
+var fx: FX
+var world: World
+var player: Player
+var camera: Camera3D
+var hud: HUD
+var register = null
+var stations := {}  # chain id -> station node
+var pads := {}  # chain id -> pad
+var staff: Array = []
+var customers: Array = []
+var playing := false
+var skip_title := false  # tests start the game directly
+
+var _sun: DirectionalLight3D
+var _cam_target := Vector3.ZERO
+var _shake := 0.0
+var _spawn_t := 2.0
+var _gift_t := 80.0
+var _rush_t := 200.0
+var _rush_until := 0.0
+var _save_t := 0.0
+var _stock_t := 0.0
+var _arrow: Node3D
+var _arrow_t := 0.0
+var _pending_panels: Array = []
+var _hint_shown := false
+var _first_customer := false
 
 
 func _ready() -> void:
-	Game.load_game()
 	_build_environment()
-	_build_stations()
-	_build_hud()
-
-	player = PlayerScript.new()
-	player.position = Vector3(3, 0, 2)
+	nav = Nav.new()
+	nav.setup(Rect2(-30, -20, 64, 32))
+	world = World.new()
+	add_child(world)
+	world.build_colliders()
+	world.setup_nav(nav)
+	fx = FX.new()
+	add_child(fx)
+	_build_camera()
+	await _bake_icons()
+	Game.start_first_quest()
+	for s in Content.CHAIN:
+		if Game.is_unlocked(s["id"]):
+			_build(s, false)
+	_restore_stocks()
+	_refresh_pads(false)
+	player = Player.new()
+	player.main = self
+	player.position = Content.PLAYER_START
+	player.rotation.y = PI * 0.75
 	add_child(player)
+	_restore_player_stack()
+	_arrow = Models.make("arrow", false)
+	_arrow.visible = false
+	add_child(_arrow)
+	_cam_target = player.global_position
+	_update_camera(1.0, true)
+	hud = HUD.new()
+	hud.main = self
+	add_child(hud)
+	hud.quest_claim_requested.connect(claim_quest)
+	Game.leveled_up.connect(_on_level_up)
+	Sfx.start_music()
+	if skip_title:
+		_start_playing()
+	else:
+		player.active = false
+		hud.set_visible_animated(false)
+		var title := Title.new()
+		hud.root.add_child(title)
+		title.started.connect(_start_playing)
 
-	cam = Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.far = 300.0
-	cam.size = 26.0
-	add_child(cam)
-	_follow()
-
-	var spawn := Timer.new()
-	spawn.wait_time = 4.0
-	spawn.autostart = true
-	spawn.timeout.connect(_spawn_customer)
-	add_child(spawn)
-
-	_started = true
-
-	var autosave := Timer.new()
-	autosave.wait_time = 10.0
-	autosave.autostart = true
-	autosave.timeout.connect(Game.save_game)
-	add_child(autosave)
-
-
-func _process(_delta: float) -> void:
-	_follow()
-
-
-func _follow() -> void:
-	# Blend between the player and the store center so the whole shop stays in view.
-	var target := player.position * 0.5 + Vector3(5, 0, 0) * 0.5
-	cam.position = target + CAM_OFFSET
-	cam.look_at(target, Vector3.UP)
-
-
-# ---------- world ----------
 
 func _build_environment() -> void:
-	var env := WorldEnvironment.new()
+	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.74, 0.92, 0.4)
+	e.background_color = Color("9be0f7")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(1, 1, 1)
-	e.ambient_light_energy = 0.15
-	env.environment = e
-	add_child(env)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 45, 0)
-	sun.light_energy = 0.55
-	sun.shadow_enabled = true
-	add_child(sun)
-
-	# Grass ground (solid collider so nothing falls through)
-	var ground := StaticBody3D.new()
-	var gshape := CollisionShape3D.new()
-	var gbox := BoxShape3D.new()
-	gbox.size = Vector3(200, 1, 200)
-	gshape.shape = gbox
-	gshape.position.y = -0.5
-	ground.add_child(gshape)
-	ground.add_child(Game.box(Vector3(200, 1, 200), Color(0.55, 0.8, 0.3), Vector3(0, -0.5, 0), 0.0))
-	add_child(ground)
-
-	# Scenery
-	for t in [Vector3(-14, 0, -8), Vector3(-10, 0, -12), Vector3(18, 0, 6), Vector3(22, 0, -10), Vector3(-14, 0, 13), Vector3(14, 0, 14)]:
-		var tr := Models.tree(randf_range(0.9, 1.3))
-		tr.position = t
-		add_child(tr)
-	for b in [Vector3(-12, 0, 2), Vector3(16, 0, 10), Vector3(-6, 0, 12), Vector3(20, 0, -3)]:
-		var bu := Models.bush()
-		bu.position = b
-		add_child(bu)
-
-	# Farm fence
-	add_child(Models.fence(Vector3(-11, 0, 4.2), Vector3(-11, 0, 11)))
-	add_child(Models.fence(Vector3(-11, 0, 11), Vector3(10, 0, 11)))
-	add_child(Models.fence(Vector3(10, 0, 11), Vector3(10, 0, 4.6)))
-
-	# Store floor
-	add_child(Game.box(Vector3(20, 0.1, 10), Color(0.95, 0.72, 0.45), Vector3(5, 0.05, -4), 0.0))
-	# Back wall
-	add_child(Game.box(Vector3(20, 3, 0.4), Color(0.85, 0.9, 0.9), Vector3(5, 1.5, -9.2), 0.0))
+	e.ambient_light_color = Color(1.0, 0.97, 0.93)
+	e.ambient_light_energy = 0.5
+	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	e.adjustment_enabled = true
+	e.adjustment_saturation = 1.04
+	e.adjustment_contrast = 1.02
+	we.environment = e
+	add_child(we)
+	_sun = DirectionalLight3D.new()
+	_sun.light_color = Color(1.0, 0.97, 0.9)
+	_sun.light_energy = 0.46
+	_sun.shadow_enabled = true
+	_sun.shadow_bias = 0.04
+	_sun.shadow_normal_bias = 1.2
+	_sun.shadow_opacity = 0.9
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 70.0
+	_sun.transform = Transform3D.IDENTITY.looking_at(Vector3(-0.15, -0.85, -0.5), Vector3.UP)
+	add_child(_sun)
 
 
-func _build_stations() -> void:
-	cashier = CashierScript.new()
-	cashier.position = Vector3(0, 0, -3)
-	add_child(cashier)
-	cashier.set_auto(Game.unlocked.has("cashier"))
-
-	# Starting content: tomato field, chicken nest, tomato + egg shelves
-	_add_producer("tomato", Vector3(-3, 0, 6), 4, 3.0)
-	_add_producer("egg", Vector3(-8, 0, 6), 4, 4.0)
-	_add_shelf("tomato", Vector3(6, 0, -7))
-	_add_shelf("egg", Vector3(9.5, 0, -7))
-
-	# Unlockable content
-	_add_unlock("corn", 105, Vector3(6, 0, 3.5), func():
-		var f := _add_producer("corn", Vector3(7, 0, 7), 4, 4.0)
-		f.visible = true
-		_add_shelf("corn", Vector3(13, 0, -7)))
-	_add_unlock("tomato2", 300, Vector3(1, 0, 3.5), func():
-		_add_producer("tomato", Vector3(1, 0, 7.5), 4, 2.5))
-	_add_unlock("staff1", 150, Vector3(-3, 0, -6.5), func(): _hire_staff(Vector3(-3, 0, -6)))
-	_add_unlock("staff2", 400, Vector3(0, 0, -6.5), func(): _hire_staff(Vector3(0, 0, -6)))
-	_add_unlock("cashier", 200, Vector3(-3, 0, 0), func():
-		cashier.set_auto(true))
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.size = CAM_SIZE
+	camera.near = 1.0
+	camera.far = 140.0
+	add_child(camera)
+	camera.make_current()
 
 
-func _add_producer(product: String, pos: Vector3, cap: int, every: float) -> Node3D:
-	var p := ProducerScript.new()
-	p.setup(product, cap, every)
-	p.position = pos
-	add_child(p)
-	producers.append(p)
-	if _started:
-		Models.pop(p, 0.4)
-	return p
+func _bake_icons() -> void:
+	var keys := ["cash", "gift", "basket"]
+	for p in Content.PRODUCTS:
+		keys.append(p)
+		keys.append("shelf:" + p)
+	keys.append_array(["icon_bed_tomato", "icon_bed_corn", "icon_coop", "icon_barn", "machine_popcorn",
+		"machine_ketchup", "machine_cheese", "staff_cashier", "staff_stocker"])
+	var baker := IconBaker.new()
+	add_child(baker)
+	baker.bake(keys, 192)
+	await baker.finished
+	baker.queue_free()
 
 
-func _add_shelf(product: String, pos: Vector3) -> Node3D:
-	var s := ShelfScript.new()
-	s.setup(product)
-	s.position = pos
+func _start_playing() -> void:
+	playing = true
+	player.active = true
+	hud.set_visible_animated(true)
+	if Game.offline_earned > 0:
+		_show_welcome_back()
+	if player.moved_time() < 0.5 and Game.stats["served"] == 0:
+		hud.show_move_hint()
+		_hint_shown = true
+
+
+# ---------------------------------------------------------------- building
+
+func _build(step: Dictionary, animate: bool) -> Node3D:
+	var node: Node3D = null
+	match step["kind"]:
+		"producer":
+			node = Producer.new()
+		"shelf":
+			node = Shelf.new()
+		"machine":
+			node = Machine.new()
+		"register":
+			node = Register.new()
+		"staff":
+			_hire(step, animate)
+			return null
+	node.setup(self, step)
+	node.position = step["pos"]
+	if step["kind"] == "machine":
+		node.rotation.y = -PI / 2
+	add_child(node)
+	node.block_nav()
+	stations[step["id"]] = node
+	if step["kind"] == "register":
+		register = node
+		var trash := Trash.new()
+		trash.setup(self, {"id": "trash"})
+		trash.position = Content.TRASH_POS
+		add_child(trash)
+		trash.block_nav()
+	if animate:
+		node.appear()
+	return node
+
+
+func _hire(step: Dictionary, animate: bool) -> void:
+	var s := Staff.new()
+	var pos: Vector3 = step["pos"]
+	s.setup(self, step["role"], pos)
 	add_child(s)
-	shelves.append(s)
-	if _started:
-		Models.pop(s, 0.4)
-	return s
+	staff.append(s)
+	if animate:
+		s.scale = Vector3.ONE * 0.01
+		var tw := s.create_tween()
+		tw.tween_property(s, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		fx.confetti(pos + Vector3(0, 1.5, 0), 30, 5.0)
 
 
-## Adds a pay pad; `on_unlock` builds the content. Already-unlocked pads rebuild their content on load.
-func _add_unlock(id: String, cost: int, pos: Vector3, on_unlock: Callable) -> void:
-	if Game.unlocked.has(id):
-		on_unlock.call()
+func _refresh_pads(animate: bool) -> void:
+	for s in Content.CHAIN:
+		var id: String = s["id"]
+		if Game.is_unlocked(id) or pads.has(id):
+			continue
+		if not Game.requirements_met(s):
+			continue
+		var pad := UnlockPad.new()
+		pad.setup(self, s)
+		pad.position = s["pos"] + (Vector3(0, 0, 0))
+		add_child(pad)
+		pads[id] = pad
+		if animate:
+			pad.appear()
+			fx.puff(pad.global_position + Vector3(0, 0.3, 0), Color.WHITE, 8, 0.4, 2.0)
+
+
+func complete_pad(pad) -> void:
+	var step: Dictionary = pad.step
+	var id: String = step["id"]
+	pads.erase(id)
+	pad.vanish()
+	Game.unlock(id)
+	_build(step, true)
+	var pos: Vector3 = step["pos"]
+	fx.confetti(pos + Vector3(0, 1.0, 0), 56, 7.5)
+	fx.sparkle(pos + Vector3(0, 1.0, 0), 16, 1.2)
+	fx.ring(pos, Color(1, 0.95, 0.6, 0.95), 3.2, 0.5)
+	Sfx.play("unlock", 1.0, 0.0)
+	Sfx.play("build", 1.0, -4.0)
+	Game.vibrate(40)
+	shake(0.25)
+	punch()
+	var name_text := I18n.step_name(step)
+	if step["kind"] == "staff":
+		hud.show_toast(tr("HIRED") % name_text, "person")
+	else:
+		hud.show_toast(tr("UNLOCKED") % name_text, "star")
+	get_tree().create_timer(0.6).timeout.connect(func(): _refresh_pads(true))
+
+
+# ---------------------------------------------------------------- queries used by actors
+
+func shelf_for(product: String):
+	for id in stations:
+		var s = stations[id]
+		if s is Shelf and s.product == product:
+			return s
+	return null
+
+
+func shelves() -> Array:
+	var out := []
+	for id in stations:
+		if stations[id] is Shelf:
+			out.append(stations[id])
+	return out
+
+
+func machines() -> Array:
+	var out := []
+	for id in stations:
+		if stations[id] is Machine:
+			out.append(stations[id])
+	return out
+
+
+## Stations that hand out `product` (farm producers and machine outputs).
+func sources_for(product: String) -> Array:
+	var out := []
+	for id in stations:
+		var s = stations[id]
+		if (s is Producer or s is Machine) and s.product == product:
+			out.append(s)
+	return out
+
+
+func reserved_out(src, except = null) -> int:
+	var n := 0
+	for s in staff:
+		if s != except:
+			n += s.reserved_from(src)
+	return n
+
+
+func incoming(target, except = null) -> int:
+	var n := 0
+	for s in staff:
+		if s != except:
+			n += s.incoming_to(target)
+	return n
+
+
+# ---------------------------------------------------------------- customers
+
+func _spawn_logic(delta: float) -> void:
+	if Game.quest_index < 1 or register == null:
 		return
-	var z := UnlockScript.new()
-	z.setup(id, cost)
-	z.position = pos
-	add_child(z)
-	z.unlocked.connect(on_unlock)
-
-
-func _hire_staff(at: Vector3) -> void:
-	var st := StaffScript.new()
-	st.main = self
-	st.position = at
-	add_child(st)
-	if _started:
-		Models.pop(st, 0.4)
-
-
-# ---------- customers ----------
-
-func _spawn_customer() -> void:
-	if _customers >= 6 or shelves.is_empty():
+	var shelf_list := shelves()
+	if shelf_list.is_empty():
 		return
-	var c := CustomerScript.new()
-	var s: Node3D = shelves.pick_random()
-	c.shelf = s
-	c.wanted = s.product
-	c.cashier = cashier
-	c.exit_point = ENTRANCE
-	c.position = ENTRANCE
-	c.tree_exited.connect(func(): _customers -= 1)
-	_customers += 1
+	var tutorial := Game.quest_index < Content.TUTORIAL.size()
+	var rush := Game.now() < _rush_until
+	var max_c := 2 if tutorial else clampi(2 + shelf_list.size() + Game.level / 3, 3, 14)
+	if rush:
+		max_c += 4
+	var interval := clampf(9.0 - 0.7 * shelf_list.size(), 3.2, 9.0) * Game.spawn_interval_mult()
+	if rush:
+		interval /= 3.0
+	if not _first_customer:
+		interval = 0.5
+	_spawn_t -= delta
+	var alive := 0
+	for c in customers:
+		if is_instance_valid(c) and c.is_shopping():
+			alive += 1
+	if _spawn_t <= 0.0 and alive < max_c:
+		_spawn_t = interval * randf_range(0.75, 1.25)
+		_spawn_customer(tutorial)
+
+
+func _spawn_customer(tutorial: bool) -> void:
+	var vip := not tutorial and Game.level >= 3 and randf() < 0.1
+	var list := [{"product": "tomato", "count": 2}] if tutorial else _shopping_list(vip)
+	if list.is_empty():
+		return
+	var c := Customer.new()
+	c.setup(self, list, vip, randf() < 0.5)
 	add_child(c)
+	customers.append(c)
+	_first_customer = true
+	if vip:
+		hud.show_toast(tr("VIP_ARRIVED"), "crown")
+		Sfx.play("sparkle", 1.3, -6.0)
+	customers = customers.filter(func(x): return is_instance_valid(x))
 
 
-# ---------- HUD ----------
+func _shopping_list(vip: bool) -> Array:
+	var products := Game.sellable_products()
+	if products.is_empty():
+		return []
+	var types := 1
+	var r := randf()
+	if products.size() >= 2 and r < 0.45:
+		types = 2
+	if products.size() >= 3 and r < 0.15:
+		types = 3
+	if vip:
+		types = mini(products.size(), types + 1)
+	var max_each := clampi(2 + Game.level / 4, 2, 4)
+	var budget := clampi(2 + Game.level / 2, 2, 9) * (2 if vip else 1)
+	var list := []
+	var pool := products.duplicate()
+	for i in types:
+		if pool.is_empty() or budget <= 0:
+			break
+		# Weighted toward stocked shelves so the store feels alive.
+		var total := 0.0
+		var weights := []
+		for p in pool:
+			var sh = shelf_for(p)
+			var w: float = 1.0 + (sh.stack.count() if sh else 0)
+			weights.append(w)
+			total += w
+		var pick := randf() * total
+		var idx := 0
+		for k in weights.size():
+			pick -= weights[k]
+			if pick <= 0.0:
+				idx = k
+				break
+		var p: String = pool[idx]
+		pool.remove_at(idx)
+		var n := mini(randi_range(1, max_each), budget)
+		budget -= n
+		list.append({"product": p, "count": n})
+	return list
 
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var joy := JoystickScript.new()
-	layer.add_child(joy)
-	_money_label = Label.new()
-	_money_label.add_theme_font_size_override("font_size", 56)
-	_money_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_money_label.add_theme_constant_override("outline_size", 12)
-	_money_label.position = Vector2(40, 40)
-	_money_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(_money_label)
-	_build_upgrade_panel(layer)
-	_money_label.pivot_offset = Vector2(20, 35)
-	Game.money_changed.connect(func(v):
-		_money_label.text = "$ %d" % v
-		_money_label.scale = Vector2(1.3, 1.3)
-		_money_label.create_tween().tween_property(_money_label, "scale", Vector2.ONE, 0.2))
-	_money_label.text = "$ %d" % Game.money
+
+# ---------------------------------------------------------------- events
+
+func _events(delta: float) -> void:
+	if Game.quest_index < Content.TUTORIAL.size():
+		return
+	if Game.level >= 2:
+		_gift_t -= delta
+		if _gift_t <= 0.0:
+			_gift_t = randf_range(70.0, 110.0)
+			_drop_gift()
+	if Game.level >= 4:
+		_rush_t -= delta
+		if _rush_t <= 0.0:
+			_rush_t = randf_range(220.0, 300.0)
+			_rush_until = Game.now() + 30.0
+			hud.banner(tr("RUSH_HOUR"), "orange")
+			Sfx.play("levelup", 0.8, -4.0)
 
 
-func _build_upgrade_panel(layer: CanvasLayer) -> void:
-	var panel := PanelContainer.new()
-	panel.visible = false
-	panel.position = Vector2(140, 300)
-	panel.custom_minimum_size = Vector2(800, 0)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
-	panel.add_child(box)
-	var title := Label.new()
-	title.text = "Upgrades"
-	title.add_theme_font_size_override("font_size", 48)
-	box.add_child(title)
+func _drop_gift() -> void:
+	var pos := Vector3.ZERO
+	var found := false
+	for i in 30:
+		var p := player.global_position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+		if nav.is_walkable(p) and nav.is_walkable(p + Vector3(0.6, 0, 0)) and nav.is_walkable(p - Vector3(0.6, 0, 0)) \
+				and p.distance_to(player.global_position) > 2.5:
+			pos = p
+			found = true
+			break
+	if not found:
+		return
+	var g := Gift.new()
+	g.main = self
+	g.kind = "speed" if randf() < 0.3 else "cash"
+	g.amount = 25 + Game.level * 15 + roundi(Game.idle_rate_per_second() * 40.0)
+	g.position = pos
+	add_child(g)
 
-	var buttons := {}
-	for id in Game.UPGRADES:
-		var b := Button.new()
-		b.add_theme_font_size_override("font_size", 40)
-		b.custom_minimum_size = Vector2(0, 110)
-		b.pressed.connect(func(): Game.buy_upgrade(id))
-		box.add_child(b)
-		buttons[id] = b
-	var refresh := func():
-		for id in buttons:
-			var b: Button = buttons[id]
-			var name: String = Game.UPGRADES[id][0]
-			if Game.is_maxed(id):
-				b.text = "%s  Lv %d (MAX)" % [name, Game.level(id)]
-				b.disabled = true
-			else:
-				b.text = "%s  Lv %d  -  $%d" % [name, Game.level(id), Game.upgrade_cost(id)]
-				b.disabled = Game.money < Game.upgrade_cost(id)
-	Game.money_changed.connect(func(_v): refresh.call())
-	Game.upgrades_changed.connect(refresh)
-	refresh.call()
 
-	var close := Button.new()
-	close.text = "Close"
-	close.add_theme_font_size_override("font_size", 40)
-	close.custom_minimum_size = Vector2(0, 100)
-	close.pressed.connect(func(): panel.visible = false)
-	box.add_child(close)
+func on_boost_started() -> void:
+	fx.sparkle(player.global_position + Vector3(0, 1.5, 0), 18, 1.0)
+	hud.banner(tr("BOOST_ACTIVE"), "purple")
 
-	var open := Button.new()
-	open.text = "Upgrades"
-	open.add_theme_font_size_override("font_size", 40)
-	open.position = Vector2(740, 36)
-	open.custom_minimum_size = Vector2(300, 100)
-	open.pressed.connect(func():
-		refresh.call()
-		panel.visible = true)
-	layer.add_child(open)
-	layer.add_child(panel)
+
+# ---------------------------------------------------------------- quests and levels
+
+func claim_quest() -> void:
+	if not Game.quest_complete():
+		return
+	var from := hud.quest_card_center()
+	var reward := Game.claim_quest()
+	Sfx.play("cash", 1.1, -2.0)
+	Game.vibrate(25)
+	if reward > 0:
+		hud.fly_coins(from, clampi(reward / 5, 4, 12))
+	hud.quest_swap_anim()
+	if Game.quest_index == Content.TUTORIAL.size() - 1:
+		_refresh_pads(true)
+
+
+func _on_level_up(level: int, reward: int) -> void:
+	var p := Panels.InfoPanel.new()
+	p.title_key = "LEVEL_UP"
+	p.hero_icon = "star"
+	p.hero_text = str(level)
+	p.reward = reward
+	p.confetti = true
+	var lines := [tr("LEVEL_N") % level]
+	match level:
+		2:
+			lines.append(tr("FEATURE_GIFTS"))
+		3:
+			lines.append(tr("FEATURE_VIP"))
+		4:
+			lines.append(tr("FEATURE_RUSH"))
+	p.lines = lines
+	p.buttons = [["CONTINUE", "green", "", func(b: Button):
+		hud.fly_coins(b.get_global_rect().get_center(), 10)
+	]]
+	Sfx.play("levelup", 1.0, 0.0)
+	hud.pop_level()
+	_queue_panel(p)
+
+
+func _show_welcome_back() -> void:
+	var amount := Game.offline_earned
+	var p := Panels.InfoPanel.new()
+	p.title_key = "WELCOME_BACK"
+	p.title_color = Color("8fd3ff")
+	p.hero_icon = "cash"
+	p.lines = [tr("OFFLINE_TEXT")]
+	p.reward = amount
+	p.buttons = [["COLLECT", "green", "coin", func(b: Button):
+		Game.claim_offline(1)
+		hud.fly_coins(b.get_global_rect().get_center(), 12)
+	]]
+	_queue_panel(p)
+
+
+func _queue_panel(p: Control) -> void:
+	if hud.panel_open():
+		_pending_panels.append(p)
+	else:
+		hud.open_panel(p)
+
+
+func set_input_blocked(blocked: bool) -> void:
+	if player:
+		player.active = playing and not blocked
+	if not blocked and not _pending_panels.is_empty():
+		var next: Control = _pending_panels.pop_front()
+		get_tree().create_timer(0.25).timeout.connect(func(): hud.open_panel(next))
+
+
+# ---------------------------------------------------------------- guide arrow
+
+func _guide_target():
+	if not playing:
+		return null
+	var q: Dictionary = Game.quest
+	if Game.quest_index < Content.TUTORIAL.size() and not q.is_empty() and not Game.quest_complete():
+		match q["type"]:
+			"harvest":
+				return _station_pos("bed_tomato_a")
+			"stock":
+				if player.stack.count("tomato") > 0:
+					var sh = shelf_for("tomato")
+					return sh.access_point() if sh else null
+				return _station_pos("bed_tomato_a")
+			"serve":
+				return register.serve_point() if register else null
+			"collect":
+				return register.cash_point() if register else null
+			"unlock":
+				return _cheapest_pad_pos()
+		return null
+	# After the tutorial: point at a pad the player can afford right now.
+	var best = null
+	var best_d := INF
+	for id in pads:
+		var pad = pads[id]
+		if Game.money >= pad.cost - pad.paid:
+			var d: float = pad.global_position.distance_to(player.global_position)
+			if d < best_d:
+				best_d = d
+				best = pad.global_position
+	return best
+
+
+func _station_pos(id: String):
+	if stations.has(id):
+		return stations[id].global_position
+	return null
+
+
+func _cheapest_pad_pos():
+	var best = null
+	var best_cost := 1 << 30
+	for id in pads:
+		var pad = pads[id]
+		if pad.cost < best_cost:
+			best_cost = pad.cost
+			best = pad.global_position
+	return best
+
+
+func _update_guide(delta: float) -> void:
+	_arrow_t += delta
+	var target = _guide_target()
+	var show: bool = target != null and player.global_position.distance_to(target) > 1.6
+	_arrow.visible = show
+	if show:
+		var t: Vector3 = target
+		_arrow.global_position = t + Vector3(0, 2.6 + absf(sin(_arrow_t * 4.0)) * 0.45, 0)
+		_arrow.rotation.y += delta * 2.0
+	hud.update_pointer(camera, target if show else null, null)
+
+
+# ---------------------------------------------------------------- camera
+
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func punch() -> void:
+	var tw := camera.create_tween()
+	tw.tween_property(camera, "size", CAM_SIZE * 0.95, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(camera, "size", CAM_SIZE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+func _update_camera(delta: float, snap := false) -> void:
+	var look := player.global_position + player.velocity * 0.18
+	look.x = clampf(look.x, CAM_BOUNDS.position.x, CAM_BOUNDS.end.x)
+	look.z = clampf(look.z, CAM_BOUNDS.position.y, CAM_BOUNDS.end.y)
+	look.y = 0.0
+	if snap:
+		_cam_target = look
+	else:
+		_cam_target = _cam_target.lerp(look, 1.0 - exp(-delta * 5.0))
+	var offset := Vector3.ZERO
+	if _shake > 0.0:
+		offset = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake
+		_shake = maxf(0.0, _shake - delta * 1.5)
+	camera.global_transform = Transform3D(Basis.IDENTITY, _cam_target + CAM_DIR.normalized() * CAM_DIST + offset).looking_at(_cam_target + offset, Vector3.UP)
+
+
+## A few coins flying from a world position to the HUD money counter.
+func coin_burst(world_pos: Vector3, count: int) -> void:
+	if hud and camera:
+		hud.fly_coins(camera.unproject_position(world_pos), count)
+
+
+# ---------------------------------------------------------------- persistence of stocks
+
+func _restore_stocks() -> void:
+	var first_run := Game.stocks.is_empty()
+	for id in stations:
+		var st = stations[id]
+		if Game.stocks.has(id):
+			st.load_stock(int(Game.stocks[id]))
+		elif first_run and st is Producer and st.is_bed():
+			pass  # beds start fully grown
+		elif st is Producer and st.is_bed():
+			st.load_stock(0)
+
+
+func _restore_player_stack() -> void:
+	var s: String = str(Game.stocks.get("_player", ""))
+	if s == "":
+		return
+	for p in s.split(",", false):
+		if Content.PRODUCTS.has(p) and not player.stack.is_full():
+			player.stack.spawn_silent(p)
+
+
+func _sync_stocks() -> void:
+	for id in stations:
+		Game.stocks[id] = stations[id].save_stock()
+	var items := []
+	for e in player.stack.entries:
+		items.append(String(e.get_meta("p")))
+	Game.stocks["_player"] = ",".join(items)
+
+
+# ---------------------------------------------------------------- frame
+
+func _process(delta: float) -> void:
+	if player == null:
+		return
+	_update_camera(delta)
+	if not playing:
+		return
+	_spawn_logic(delta)
+	_events(delta)
+	_update_guide(delta)
+	if _hint_shown and player.moved_time() > 1.2:
+		_hint_shown = false
+		hud.hide_move_hint()
+	_stock_t -= delta
+	if _stock_t <= 0.0:
+		_stock_t = 1.0
+		_sync_stocks()
+	_save_t += delta
+	if _save_t > 15.0:
+		_save_t = 0.0
+		Game.save_game()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if player:
+			_sync_stocks()
+		Game.save_game()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		if playing and Game.last_time > 0.0:
+			Game._compute_offline()
+			if Game.offline_earned > 0:
+				_show_welcome_back()

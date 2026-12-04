@@ -1,0 +1,320 @@
+extends RefCounted
+## The popup panels: upgrades, settings and a generic reward/info card.
+
+const Modal := preload("res://scripts/ui/modal.gd")
+const UI := preload("res://scripts/ui/ui_kit.gd")
+const Icons := preload("res://scripts/ui/icons.gd")
+const Content := preload("res://scripts/data/content.gd")
+
+
+# ---------------------------------------------------------------- upgrades
+
+class UpgradesPanel extends Modal:
+	var _rows := {}
+
+	func _init() -> void:
+		sheet = true
+		card_width = 1080.0
+
+	func _build() -> void:
+		header("UPGRADES")
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size = Vector2(0, 1080)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var list := VBoxContainer.new()
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_theme_constant_override("separation", 20)
+		scroll.add_child(list)
+		body.add_child(scroll)
+		for id in Content.UPGRADES:
+			list.add_child(_row(id))
+		Game.money_changed.connect(_on_money)
+		Game.upgrades_changed.connect(_refresh_all)
+		_refresh_all()
+
+	func _row(id: String) -> Control:
+		var u: Dictionary = Content.UPGRADES[id]
+		var col: Color = u["color"]
+		var panel := PanelContainer.new()
+		var st := UI.box(Color.WHITE, 36, UI.PAPER_DARK, 9)
+		st.content_margin_left = 22
+		st.content_margin_right = 22
+		st.content_margin_top = 20
+		st.content_margin_bottom = 24
+		panel.add_theme_stylebox_override("panel", st)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 22)
+		panel.add_child(h)
+		var ic := PanelContainer.new()
+		ic.add_theme_stylebox_override("panel", UI.box(col, 64, col.darkened(0.3), 9))
+		ic.custom_minimum_size = Vector2(132, 132)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var icon := UI.icon(u["icon"], 92, 144)
+		ic.add_child(icon)
+		h.add_child(ic)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 4)
+		var name_l := UI.text(u["name"], 42, UI.TEXT, 800)
+		v.add_child(name_l)
+		var desc := UI.text(u["desc"], 30, UI.TEXT_SOFT, 600)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(desc)
+		var pips := HBoxContainer.new()
+		pips.add_theme_constant_override("separation", 8)
+		for i in int(u["max"]):
+			var pip := Panel.new()
+			pip.custom_minimum_size = Vector2(46, 18)
+			pips.add_child(pip)
+		v.add_child(pips)
+		h.add_child(v)
+		var btn := UI.button("", "green", 44, Vector2(240, 116), "coin")
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.pressed.connect(_buy.bind(id, panel))
+		h.add_child(btn)
+		_rows[id] = {"btn": btn, "pips": pips, "color": col, "panel": panel}
+		return panel
+
+	func _refresh_all() -> void:
+		for id in _rows:
+			_refresh(id)
+
+	func _refresh(id: String) -> void:
+		var r: Dictionary = _rows[id]
+		var lvl := Game.upgrade_level(id)
+		var pips: HBoxContainer = r["pips"]
+		for i in pips.get_child_count():
+			var pip: Panel = pips.get_child(i)
+			var filled := i < lvl
+			pip.add_theme_stylebox_override("panel", UI.box(r["color"] if filled else Color("eadfcb"), 9))
+		var btn: Button = r["btn"]
+		if Game.upgrade_maxed(id):
+			btn.text = tr("MAX")
+			btn.icon = null
+			btn.disabled = true
+			UI.style_button(btn, "gold")
+		else:
+			btn.text = UI.short_number(Game.upgrade_cost(id))
+			btn.icon = Icons.tex("coin", 72)
+			var can := Game.can_buy_upgrade(id)
+			btn.disabled = false
+			UI.style_button(btn, "green" if can else "grey")
+
+	func _on_money(_v: int, _d: int) -> void:
+		_refresh_all()
+
+	func _buy(id: String, panel: Control) -> void:
+		if Game.buy_upgrade(id):
+			Sfx.play("sparkle", 1.0, -2.0)
+			Game.vibrate(25)
+			panel.pivot_offset = panel.size * 0.5
+			UI.pop(panel, 1.05, 0.3)
+			var flash := ColorRect.new()
+			flash.color = Color(1, 1, 0.8, 0.7)
+			flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+			flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			panel.add_child(flash)
+			var tw := flash.create_tween()
+			tw.tween_property(flash, "color:a", 0.0, 0.35)
+			tw.tween_callback(flash.queue_free)
+		else:
+			Sfx.play("error", 1.0, -4.0)
+			var btn: Button = _rows[id]["btn"]
+			var x := btn.position.x
+			var tw2 := btn.create_tween()
+			for k in 3:
+				tw2.tween_property(btn, "position:x", x + 10.0, 0.04)
+				tw2.tween_property(btn, "position:x", x - 10.0, 0.04)
+			tw2.tween_property(btn, "position:x", x, 0.04)
+
+
+# ---------------------------------------------------------------- settings
+
+class SettingsPanel extends Modal:
+	var _reset_btn: Button
+	var _reset_armed := false
+	var _lang_btn: Button
+
+	func _init() -> void:
+		card_width = 900.0
+
+	func _build() -> void:
+		header("SETTINGS")
+		_toggle_row("sound", "SOUND", "sound")
+		_toggle_row("music", "MUSIC", "music")
+		_toggle_row("vibration", "VIBRATION", "vibration")
+		var row := _row_base("globe", "LANGUAGE")
+		_lang_btn = UI.button("LANG_NAME", "blue", 38, Vector2(250, 96))
+		_lang_btn.pressed.connect(_toggle_lang)
+		row.add_child(_lang_btn)
+		body.add_child(_separator())
+		var stats_title := UI.text("STATS", 40, UI.TEXT, 800)
+		body.add_child(stats_title)
+		for k in [["STAT_SERVED", "served"], ["STAT_SOLD", "sold"], ["STAT_EARNED", "earned"]]:
+			var h := HBoxContainer.new()
+			var l := UI.text(k[0], 32, UI.TEXT_SOFT, 600)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(l)
+			h.add_child(UI.text(UI.short_number(int(Game.stats[k[1]])), 34, UI.TEXT, 800))
+			body.add_child(h)
+		body.add_child(_separator())
+		_reset_btn = UI.button("RESET", "red", 36, Vector2(0, 100), "refresh")
+		_reset_btn.pressed.connect(_on_reset)
+		body.add_child(_reset_btn)
+		var credits := UI.text("CREDITS", 24, UI.TEXT_SOFT, 500)
+		credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		credits.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(credits)
+
+	func _separator() -> Control:
+		var s := Panel.new()
+		s.custom_minimum_size = Vector2(0, 6)
+		s.add_theme_stylebox_override("panel", UI.box(Color("eadfcb"), 3))
+		return s
+
+	func _row_base(icon_name: String, key: String) -> HBoxContainer:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 20)
+		var ic := PanelContainer.new()
+		ic.add_theme_stylebox_override("panel", UI.box(Color("4cb0f7"), 44, Color("2a7cc6"), 7))
+		ic.custom_minimum_size = Vector2(88, 88)
+		ic.add_child(UI.icon(icon_name, 60, 96))
+		h.add_child(ic)
+		var l := UI.text(key, 40, UI.TEXT, 700)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
+		body.add_child(h)
+		return h
+
+	func _toggle_row(key: String, label_key: String, icon_name: String) -> void:
+		var h := _row_base(icon_name, label_key)
+		var sw := UI.Switch.new()
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sw.set_on(bool(Game.settings[key]), false)
+		sw.toggled.connect(func(on: bool):
+			Game.set_setting(key, on)
+			Sfx.play("click", 1.1, -2.0)
+			if key == "vibration" and on:
+				Game.vibrate(40)
+		)
+		h.add_child(sw)
+
+	func _toggle_lang() -> void:
+		var next := "en" if Game.current_locale() == "tr" else "tr"
+		Game.set_setting("locale", next)
+
+	func _on_reset() -> void:
+		if not _reset_armed:
+			_reset_armed = true
+			_reset_btn.text = "RESET_CONFIRM"
+			get_tree().create_timer(3.0).timeout.connect(func():
+				if is_instance_valid(_reset_btn):
+					_reset_armed = false
+					_reset_btn.text = "RESET"
+			)
+			return
+		Game.reset_progress()
+		get_tree().reload_current_scene()
+
+
+# ---------------------------------------------------------------- generic reward / info card
+
+class InfoPanel extends Modal:
+	var title_key := ""
+	var title_color := Color("ffc22e")
+	var hero_icon := ""  # big icon on top
+	var hero_text := ""  # text drawn over the hero icon (e.g. the new level)
+	var lines: Array = []  # body texts
+	var reward := 0  # shows a coin row when > 0
+	var buttons: Array = []  # [text, color, icon, callable]
+	var confetti := false
+
+	func _init() -> void:
+		card_width = 860.0
+		closable = false
+
+	func _build() -> void:
+		body.alignment = BoxContainer.ALIGNMENT_CENTER
+		body.add_theme_constant_override("separation", 18)
+		if hero_icon != "":
+			var hero := Control.new()
+			hero.custom_minimum_size = Vector2(0, 250)
+			var ic := UI.icon(hero_icon, 250, 320)
+			ic.set_anchors_preset(Control.PRESET_CENTER)
+			ic.position = Vector2(-125, 0)
+			ic.pivot_offset = Vector2(125, 125)
+			hero.add_child(ic)
+			hero.resized.connect(func(): ic.position = Vector2(hero.size.x * 0.5 - 125, 0))
+			if hero_text != "":
+				var num := UI.label(hero_text, 96, Color.WHITE, 22, 800)
+				num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				num.size = Vector2(250, 250)
+				ic.add_child(num)
+				num.position = Vector2(0, 14)
+			body.add_child(hero)
+			var tw := ic.create_tween().set_loops()
+			tw.tween_property(ic, "rotation", 0.06, 0.9).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(ic, "rotation", -0.06, 0.9).set_trans(Tween.TRANS_SINE)
+		var t := UI.label(title_key, 76, title_color, 22, 800)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.add_child(t)
+		for line in lines:
+			var l := UI.text(str(line), 38, UI.TEXT, 700)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body.add_child(l)
+		if reward > 0:
+			var chip := PanelContainer.new()
+			var st := UI.box(Color("fff0c2"), 40, Color("f0cf7a"), 8)
+			st.content_margin_left = 30
+			st.content_margin_right = 36
+			st.content_margin_top = 8
+			st.content_margin_bottom = 12
+			chip.add_theme_stylebox_override("panel", st)
+			chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 12)
+			h.add_child(UI.icon("coin", 84, 128))
+			var amt := UI.label("+" + UI.short_number(reward), 72, Color("ffc22e"), 20, 800)
+			h.add_child(amt)
+			chip.add_child(h)
+			body.add_child(chip)
+		var spacer := Control.new()
+		spacer.custom_minimum_size = Vector2(0, 8)
+		body.add_child(spacer)
+		for b in buttons:
+			var btn := UI.button(b[0], b[1], 50, Vector2(0, 124), b[2])
+			var cb: Callable = b[3]
+			btn.pressed.connect(func():
+				cb.call(btn)
+				close()
+			)
+			body.add_child(btn)
+
+	func _open_anim() -> void:
+		super()
+		if confetti:
+			var p := CPUParticles2D.new()
+			p.amount = 90
+			p.lifetime = 2.4
+			p.one_shot = true
+			p.explosiveness = 0.9
+			p.position = Vector2(size.x * 0.5, size.y * 0.3)
+			p.direction = Vector2(0, -1)
+			p.spread = 70.0
+			p.initial_velocity_min = 700.0
+			p.initial_velocity_max = 1300.0
+			p.gravity = Vector2(0, 1500)
+			p.angular_velocity_min = -400.0
+			p.angular_velocity_max = 400.0
+			p.scale_amount_min = 10.0
+			p.scale_amount_max = 18.0
+			var g := Gradient.new()
+			g.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+			g.colors = PackedColorArray([Color("ff5d73"), Color("ffd23f"), Color("5fd453"), Color("4cb0f7"), Color("a978ff"), Color("ff9a2e")])
+			p.color_initial_ramp = g
+			add_child(p)
+			p.emitting = true

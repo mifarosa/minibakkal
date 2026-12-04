@@ -1,13 +1,13 @@
 shader_type spatial;
-render_mode cull_front, unshaded, depth_draw_opaque;
+render_mode cull_front, unshaded, shadows_disabled;
 
-// Inverted-hull outline. Extrudes radially from the mesh origin, so it works for the
-// flat-shaded primitives used here (box/capsule/sphere/cylinder centered on the origin).
-uniform float thickness = 0.08;
-uniform vec4 outline_color : source_color = vec4(0.06, 0.04, 0.04, 1.0);
+// Inverted-hull outline. Baked meshes store a per-vertex outline offset in CUSTOM0
+// (computed per primitive so boxes, spheres and cylinders all get an even line width).
+uniform vec4 outline_color : source_color = vec4(0.17, 0.11, 0.09, 1.0);
+uniform float width_scale = 1.0;
 
 void vertex() {
-	VERTEX += normalize(VERTEX) * thickness;
+	VERTEX += CUSTOM0.xyz * width_scale;
 }
 
 void fragment() {

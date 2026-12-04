@@ -1,0 +1,140 @@
+extends SceneTree
+## Screenshot and smoke-test harness. Drives the player with a tiny script of goals.
+## Usage: godot --rendering-method gl_compatibility --script res://tools/shot.gd -- <out_dir> <scenario>
+## Scenarios: title, tutorial, overview, late
+
+var main: Node
+var game: Node
+var out_dir := "user://shots"
+var scenario := "tutorial"
+var frame := 0
+var steps: Array = []  # each: {"goto": Vector3 or Callable, "until": Callable, "shot": String, "max": int}
+var _step_i := 0
+var _step_frames := 0
+var _path := PackedVector3Array()
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		out_dir = args[0]
+	if args.size() > 1:
+		scenario = args[1]
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
+	game = root.get_node("Game")
+	if scenario == "late":
+		_prepare_late_game()
+	main = load("res://scenes/main.tscn").instantiate()
+	main.skip_title = scenario != "title"
+	root.add_child(main)
+	current_scene = main
+
+
+func _prepare_late_game() -> void:
+	game._new_game()
+	game.quest_index = 5
+	game.quest = {}
+	game.level = 6
+	game.money = 5000
+	for s in load("res://scripts/data/content.gd").CHAIN:
+		game.unlocked[s["id"]] = true
+	game.stocks = {}
+	game.save_game()
+
+
+func _setup_steps() -> void:
+	match scenario:
+		"title":
+			steps = [{"wait": 40, "shot": "title"}]
+		"overview":
+			steps = [{"wait": 40, "shot": "overview"}]
+		"late":
+			steps = [
+				{"wait": 60, "shot": "late_start"},
+				{"goto": func(): return Vector3(-6, 0, -5), "max": 200},
+				{"wait": 30, "shot": "late_farm"},
+				{"goto": func(): return Vector3(12, 0, -10), "max": 300},
+				{"wait": 600, "shot": "late_store"},
+			]
+		_:
+			steps = [
+				{"wait": 20, "shot": "t0_start"},
+				{"goto": func(): return main.stations["bed_tomato_a"].access_point(), "until": func(): return game.quest_complete(), "max": 600},
+				{"wait": 10, "shot": "t1_harvested"},
+				{"do": func(): main.claim_quest()},
+				{"goto": func(): return main.shelf_for("tomato").access_point(), "until": func(): return game.quest_complete(), "max": 600},
+				{"wait": 10, "shot": "t2_stocked"},
+				{"do": func(): main.claim_quest()},
+				{"goto": func(): return main.register.serve_point(), "until": func(): return game.quest_complete(), "max": 2400, "shot_at": 500, "shot_name": "t3_waiting"},
+				{"wait": 10, "shot": "t3_served"},
+				{"do": func(): main.claim_quest()},
+				{"goto": func(): return main.register.cash_point(), "until": func(): return game.quest_complete(), "max": 600},
+				{"wait": 30, "shot": "t4_collected"},
+				{"do": func(): main.claim_quest()},
+				{"wait": 60, "shot": "t5_pad"},
+				{"goto": func(): return main.pads["bed_tomato_b"].global_position if main.pads.has("bed_tomato_b") else main.player.global_position, "until": func(): return game.is_unlocked("bed_tomato_b"), "max": 900},
+				{"wait": 40, "shot": "t6_unlocked"},
+			]
+
+
+func _process(_delta: float) -> bool:
+	frame += 1
+	if frame == 5:
+		_setup_steps()
+	if steps.is_empty() or main.player == null:
+		return false
+	if _step_i >= steps.size():
+		print("DONE frame=%d money=%d level=%d quest_index=%d served=%d" % [frame, game.money, game.level, game.quest_index, game.stats["served"]])
+		return true
+	var st: Dictionary = steps[_step_i]
+	_step_frames += 1
+	var done := false
+	if st.has("do"):
+		(st["do"] as Callable).call()
+		done = true
+	elif st.has("goto"):
+		var target: Vector3 = (st["goto"] as Callable).call()
+		var p: Vector3 = main.player.global_position
+		var d := Vector3(target.x - p.x, 0, target.z - p.z)
+		if _step_frames % 12 == 1 or _path.is_empty():
+			_path = main.nav.find_path(p, target)
+		while _path.size() > 1 and Vector2(_path[0].x - p.x, _path[0].z - p.z).length() < 0.4:
+			_path.remove_at(0)
+		# The last waypoint may be snapped to a free nav cell; finish the approach directly.
+		var wp: Vector3 = _path[0] if _path.size() > 1 else target
+		var dw := Vector3(wp.x - p.x, 0, wp.z - p.z)
+		if d.length() > 0.12 and dw.length() > 0.05:
+			# World direction -> joystick (inverse of the camera yaw rotation).
+			var v := dw.normalized().rotated(Vector3.UP, -PI / 4.0)
+			game.move_vec = Vector2(v.x, v.z)
+		else:
+			game.move_vec = Vector2.ZERO
+		if st.has("shot_at") and _step_frames == int(st["shot_at"]):
+			_shot(st["shot_name"])
+		var until = st.get("until")
+		if until != null:
+			done = (until as Callable).call()
+		else:
+			done = d.length() <= 0.12
+		if _step_frames >= int(st.get("max", 600)):
+			print("step %d timed out at %s (target %s) quest=%s" % [_step_i, p, target, game.quest])
+			done = true
+		if done:
+			game.move_vec = Vector2.ZERO
+			_path = PackedVector3Array()
+	elif st.has("wait"):
+		done = _step_frames >= int(st["wait"])
+	if done:
+		if st.has("shot"):
+			_shot(st["shot"])
+		_step_i += 1
+		_step_frames = 0
+	return false
+
+
+func _shot(name: String) -> void:
+	var img := root.get_texture().get_image()
+	if img:
+		img.save_png(out_dir + "/" + name + ".png")
+		print("saved %s (frame %d)" % [name, frame])

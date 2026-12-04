@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd45c"/>
+      <stop offset="1" stop-color="#ffae2b"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <circle cx="100" cy="24" r="30" fill="#ffe7a0" opacity="0.5"/>
+  <rect x="22" y="50" width="84" height="58" rx="6" fill="#fff1d6" stroke="#2b1d16" stroke-width="4"/>
+  <rect x="34" y="70" width="26" height="38" rx="3" fill="#2fb59a" stroke="#2b1d16" stroke-width="4"/>
+  <rect x="68" y="68" width="28" height="22" rx="3" fill="#bfe9ff" stroke="#2b1d16" stroke-width="4"/>
+  <path d="M16 36 H112 L106 56 H22 Z" fill="#e8604c" stroke="#2b1d16" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M34 36 L32 56 M52 36 L51 56 M70 36 L71 56 M88 36 L90 56" stroke="#fff8ec" stroke-width="8"/>
+  <path d="M16 36 H112 L106 56 H22 Z" fill="none" stroke="#2b1d16" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M22 56 q7 9 14 0 q7 9 14 0 q7 9 14 0 q7 9 14 0 q7 9 14 0 q7 9 14 0" fill="#e8604c" stroke="#2b1d16" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="28" y="18" width="72" height="20" rx="6" fill="#2fb59a" stroke="#2b1d16" stroke-width="4"/>
+  <circle cx="98" cy="96" r="17" fill="#ea4a3f" stroke="#2b1d16" stroke-width="4"/>
+  <path d="M90 80 L98 84 L106 79 L101 88 Z" fill="#3f9a2c" stroke="#2b1d16" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="92" cy="92" r="4" fill="#ff9a8a"/>
+</svg>
