@@ -7,25 +7,54 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Godot 4.3 + export templates
+      - name: Install Godot 4.3 and its export templates
         run: |
-          brew install --cask godot
-          curl -sL -o templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
-          mkdir -p ~/Library/Application\ Support/Godot/export_templates/4.3.stable
-          unzip -q templates.tpz -d tpl
-          mv tpl/templates/* ~/Library/Application\ Support/Godot/export_templates/4.3.stable/
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          curl -sSL -o "$RUNNER_TEMP/godot.zip" "$base/Godot_v4.3-stable_macos.universal.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          curl -sSL -o "$RUNNER_TEMP/templates.tpz" "$base/Godot_v4.3-stable_export_templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/tpl"
+          tpl="$HOME/Library/Application Support/Godot/export_templates/4.3.stable"
+          mkdir -p "$tpl"
+          mv "$RUNNER_TEMP"/tpl/templates/* "$tpl/"
+          echo "GODOT=$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
       - name: Import assets
-        run: /Applications/Godot.app/Contents/MacOS/Godot --headless --import
-      - name: Export Xcode project
+        run: |
+          "$GODOT" --version
+          "$GODOT" --headless --import
+      - name: Export the Xcode project
         env:
           IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: |
+          set -euo pipefail
+          # Godot refuses to export without a team id. A placeholder is fine for an
+          # unsigned build; set the IOS_TEAM_ID secret once you have an Apple account.
+          sed -i '' "s|^application/app_store_team_id=.*|application/app_store_team_id=\"${IOS_TEAM_ID:-ABCDE12345}\"|" export_presets.cfg
           mkdir -p build/ios
-          /Applications/Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" build/ios/minibakkal.ipa || true
-      - name: Build for iOS simulator (unsigned)
+          "$GODOT" --headless --export-release "iOS" build/ios/minibakkal.ipa
+          ls -la build/ios
+      - name: Compile an unsigned device build
         run: |
-          xcodebuild -project build/ios/minibakkal.xcodeproj -scheme minibakkal -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build || true
+          set -euo pipefail
+          xcodebuild -project build/ios/minibakkal.xcodeproj -scheme minibakkal \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build/xcodebuild.log 2>&1 || { tail -80 build/xcodebuild.log; exit 1; }
+          tail -5 build/xcodebuild.log
+      - name: Package the unsigned IPA and the Xcode project
+        run: |
+          set -euo pipefail
+          cd build
+          mkdir -p Payload
+          cp -R dd/Build/Products/Release-iphoneos/minibakkal.app Payload/
+          zip -qry minibakkal-unsigned.ipa Payload
+          zip -qry minibakkal-xcode-project.zip ios
+          ls -la *.ipa *.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: minibakkal-ios-xcodeproj
-          path: build/ios
+          name: minibakkal-ios
+          path: |
+            build/minibakkal-unsigned.ipa
+            build/minibakkal-xcode-project.zip
