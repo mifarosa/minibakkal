@@ -112,7 +112,7 @@ class UpgradesPanel extends Modal:
 			UI.pop(panel, 1.05, 0.3)
 			var flash := ColorRect.new()
 			flash.color = Color(1, 1, 0.8, 0.7)
-			flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+			flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			panel.add_child(flash)
 			var tw := flash.create_tween()

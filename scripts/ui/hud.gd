@@ -15,6 +15,7 @@ var root: Control
 var joystick: Joystick
 var fx_layer: Control
 var modal_layer: Control
+var top_layer: Control  # above panels: coin flights
 
 var _top := 0.0
 var _money_pill: PanelContainer
@@ -55,7 +56,7 @@ func _ready() -> void:
 	layer = 10
 	root = Control.new()
 	root.theme = UI.theme()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	_top = _safe_top() + 26.0
@@ -68,13 +69,17 @@ func _ready() -> void:
 	_build_toasts()
 	_build_pointer()
 	fx_layer = Control.new()
-	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fx_layer)
 	modal_layer = Control.new()
-	modal_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	modal_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(modal_layer)
+	top_layer = Control.new()
+	top_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	top_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_layer)
 	_shown_money = Game.money
 	Game.money_changed.connect(_on_money_changed)
 	Game.xp_changed.connect(func(_x, _n, _l): _refresh_level(true))
@@ -100,7 +105,7 @@ func _safe_top() -> float:
 
 ## Hides or shows the whole HUD (title screen).
 func set_visible_animated(on: bool) -> void:
-	var tw := create_tween()
+	var tw: Tween = create_tween() if on else null
 	for c in [_money_pill, _quest_card, _level_star.get_parent(), _upgrades_btn.get_parent(), _boost_btn.get_parent(), _settings_btn]:
 		var ctrl: Control = c
 		if on:
@@ -282,12 +287,12 @@ func _build_quest() -> void:
 	bar_row.custom_minimum_size = Vector2(0, 38)
 	bar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_quest_bar = UI.Bar.new()
-	_quest_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_quest_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_quest_bar.fill_color = Color("ffb938")
 	_quest_bar.back_color = Color("eadfcb")
 	bar_row.add_child(_quest_bar)
 	_quest_count = UI.label("", 28, Color.WHITE, 9, 800)
-	_quest_count.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_quest_count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_quest_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_quest_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar_row.add_child(_quest_count)
@@ -460,7 +465,7 @@ func _build_side_buttons() -> void:
 	_boost_label = bo[1]
 	_boost_btn.pressed.connect(_on_boost_pressed)
 	_boost_cd = CooldownPie.new()
-	_boost_cd.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boost_cd.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_boost_btn.add_child(_boost_cd)
 	_settings_btn = UI.round_button("gear", "white", 96)
 	_settings_btn.position = Vector2(46, _top + 168)
@@ -544,34 +549,52 @@ func show_toast(text: String, icon_name: String = "") -> void:
 	tw.tween_callback(pill.queue_free)
 
 
-## Big centered announcement (rush hour, new features).
-func banner(text: String, color_name: String = "orange") -> void:
+## Big centered announcement (rush hour, boosts, new features) with an optional smaller subtitle.
+func banner(text: String, color_name: String = "orange", subtitle: String = "") -> void:
 	var c: Array = UI.COLORS[color_name]
+	var vs := root.get_viewport_rect().size
+	var inner := vs.x - 140.0 - 112.0
 	var p := PanelContainer.new()
-	var st := UI.box(c[0], 30, c[1], 12)
-	st.content_margin_left = 50
-	st.content_margin_right = 50
-	st.content_margin_top = 14
-	st.content_margin_bottom = 22
+	var st := UI.box(c[0], 34, c[1], 12)
+	st.content_margin_left = 56
+	st.content_margin_right = 56
+	st.content_margin_top = 10
+	st.content_margin_bottom = 24
 	st.shadow_color = Color(0, 0, 0, 0.3)
 	st.shadow_size = 18
 	p.add_theme_stylebox_override("panel", st)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := UI.label(text, 70, Color.WHITE, 20, 800)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", -8)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(col)
+	var l := UI.label(text, _fit_font_size(tr(text), 86, inner, 800), Color.WHITE, 20, 800)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p.add_child(l)
+	col.add_child(l)
+	if subtitle != "":
+		var sub := UI.label(subtitle, _fit_font_size(tr(subtitle), 44, inner, 700), Color.WHITE, 14, 700)
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(sub)
 	fx_layer.add_child(p)
 	await get_tree().process_frame
-	var vs := root.get_viewport_rect().size
-	p.position = Vector2((vs.x - p.size.x) * 0.5, vs.y * 0.36)
+	p.position = Vector2((vs.x - p.size.x) * 0.5, vs.y * 0.34)
 	p.pivot_offset = p.size * 0.5
-	p.rotation = -0.05
+	p.rotation = -0.04
 	p.scale = Vector2(0.2, 0.2)
 	var tw := p.create_tween()
 	tw.tween_property(p, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.6)
+	tw.tween_interval(1.8)
 	tw.tween_property(p, "scale", Vector2(1.1, 0.0), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tw.tween_callback(p.queue_free)
+
+
+## Largest font size (stepping down from `size`) at which `text` fits in `max_w` pixels.
+func _fit_font_size(text: String, size: int, max_w: float, weight: int) -> int:
+	var f: Font = UI.font(weight)
+	var s := size
+	while s > 28 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x > max_w:
+		s -= 4
+	return s
 
 
 func show_move_hint() -> void:
@@ -582,6 +605,7 @@ func show_move_hint() -> void:
 	var vs := root.get_viewport_rect().size
 	_hint.position = Vector2(vs.x * 0.5, vs.y * 0.74)
 	root.add_child(_hint)
+	root.move_child(_hint, fx_layer.get_index())
 	var hand := UI.icon("hand", 150, 192)
 	hand.position = Vector2(-75, -40)
 	_hint.add_child(hand)
@@ -663,7 +687,7 @@ func fly_coins(from: Vector2, count: int) -> void:
 		c.size = Vector2(64, 64)
 		c.pivot_offset = Vector2(32, 32)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fx_layer.add_child(c)
+		top_layer.add_child(c)
 		var start := from + Vector2(randf_range(-40, 40), randf_range(-40, 40))
 		var ctrl := start.lerp(to, 0.35) + Vector2(randf_range(-260, 160), randf_range(-160, 120))
 		c.position = start - c.size * 0.5

@@ -57,6 +57,7 @@ var _arrow_t := 0.0
 var _pending_panels: Array = []
 var _hint_shown := false
 var _first_customer := false
+var _title_t := 0.0
 
 
 func _ready() -> void:
@@ -98,6 +99,8 @@ func _ready() -> void:
 		_start_playing()
 	else:
 		player.active = false
+		camera.size = CAM_SIZE * 1.12
+		_update_camera(0.0, true)
 		hud.set_visible_animated(false)
 		var title := Title.new()
 		hud.root.add_child(title)
@@ -159,6 +162,9 @@ func _bake_icons() -> void:
 func _start_playing() -> void:
 	playing = true
 	player.active = true
+	if not is_equal_approx(camera.size, CAM_SIZE):
+		var tw := camera.create_tween()
+		tw.tween_property(camera, "size", CAM_SIZE, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	hud.set_visible_animated(true)
 	if Game.offline_earned > 0:
 		_show_welcome_back()
@@ -409,7 +415,7 @@ func _events(delta: float) -> void:
 		if _rush_t <= 0.0:
 			_rush_t = randf_range(220.0, 300.0)
 			_rush_until = Game.now() + 30.0
-			hud.banner(tr("RUSH_HOUR"), "orange")
+			hud.banner("RUSH_HOUR", "orange", "RUSH_HOUR_SUB")
 			Sfx.play("levelup", 0.8, -4.0)
 
 
@@ -586,6 +592,10 @@ func punch() -> void:
 
 func _update_camera(delta: float, snap := false) -> void:
 	var look := player.global_position + player.velocity * 0.18
+	if not playing:
+		# Title screen: drift slowly over the shop.
+		_title_t += delta
+		look = Vector3(9.0 + sin(_title_t * 0.21) * 3.0, 0.0, -4.5 + sin(_title_t * 0.16) * 1.6)
 	look.x = clampf(look.x, CAM_BOUNDS.position.x, CAM_BOUNDS.end.x)
 	look.z = clampf(look.z, CAM_BOUNDS.position.y, CAM_BOUNDS.end.y)
 	look.y = 0.0

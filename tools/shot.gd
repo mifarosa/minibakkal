@@ -23,6 +23,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
+	game._new_game()
 	if scenario == "late":
 		_prepare_late_game()
 	main = load("res://scenes/main.tscn").instantiate()
@@ -49,6 +50,31 @@ func _setup_steps() -> void:
 			steps = [{"wait": 40, "shot": "title"}]
 		"overview":
 			steps = [{"wait": 40, "shot": "overview"}]
+		"ui":
+			game.add_money(900)
+			steps = [
+				{"wait": 30},
+				{"do": func(): main.hud.open_upgrades()},
+				{"wait": 40, "shot": "ui_upgrades"},
+				{"do": func(): _close_panels()},
+				{"wait": 25},
+				{"do": func(): main.hud.open_settings()},
+				{"wait": 40, "shot": "ui_settings"},
+				{"do": func(): _close_panels()},
+				{"wait": 25},
+				{"do": func(): main._on_level_up(3, 60)},
+				{"wait": 50, "shot": "ui_levelup"},
+				{"do": func(): _close_panels()},
+				{"wait": 25},
+				{"do": func():
+					game.offline_earned = 340
+					main._show_welcome_back()},
+				{"wait": 50, "shot": "ui_welcome"},
+				{"do": func(): _close_panels()},
+				{"wait": 25},
+				{"do": func(): main.hud.banner("RUSH_HOUR", "orange", "RUSH_HOUR_SUB")},
+				{"wait": 22, "shot": "ui_banner"},
+			]
 		"late":
 			steps = [
 				{"wait": 60, "shot": "late_start"},
@@ -131,6 +157,12 @@ func _process(_delta: float) -> bool:
 		_step_i += 1
 		_step_frames = 0
 	return false
+
+
+func _close_panels() -> void:
+	for c in main.hud.modal_layer.get_children():
+		if c.has_method("close"):
+			c.close()
 
 
 func _shot(name: String) -> void:

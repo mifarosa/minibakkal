@@ -4,6 +4,7 @@ extends Node
 
 const STRINGS := {
 	"TAP_TO_START": ["Tap to start", "Başlamak için dokun"],
+	"TAGLINE": ["From the farm to the shelf!", "Tarladan rafa!"],
 	"UPGRADES": ["Upgrades", "Geliştirmeler"],
 	"UPGRADE": ["Upgrade", "Geliştir"],
 	"SETTINGS": ["Settings", "Ayarlar"],
@@ -39,7 +40,8 @@ const STRINGS := {
 	"HIRED": ["%s hired!", "%s işe başladı!"],
 	"GIFT_CASH": ["Gift: +%d", "Hediye: +%d"],
 	"GIFT_SPEED": ["Speed boost for 30s!", "30 saniye hız takviyesi!"],
-	"RUSH_HOUR": ["Rush hour! Customers are pouring in", "Yoğun saat! Müşteri akını başladı"],
+	"RUSH_HOUR": ["Rush hour!", "Yoğun saat!"],
+	"RUSH_HOUR_SUB": ["Customers are pouring in", "Müşteri akını başladı"],
 	"VIP_ARRIVED": ["A VIP customer arrived!", "VIP müşteri geldi!"],
 	"FEATURE_GIFTS": ["Gift crates will now drop from the sky!", "Artık gökten hediye kutuları düşecek!"],
 	"FEATURE_VIP": ["VIP customers start visiting!", "VIP müşteriler gelmeye başladı!"],

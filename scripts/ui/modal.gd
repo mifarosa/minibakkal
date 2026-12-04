@@ -13,14 +13,17 @@ var sheet := false  # bottom sheet instead of a centered card
 var card_width := 900.0
 var closable := true
 var _closing := false
+var _placing := false
+var _place_queued := false
+var _slide := 0.0  # bottom sheet slide-in offset: 1 = hidden below the screen, 0 = shown
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	dim = ColorRect.new()
 	dim.color = Color(0.08, 0.05, 0.04, 0.0)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(_on_dim_input)
 	add_child(dim)
@@ -31,9 +34,11 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 22)
 	card.add_child(body)
 	_build()
-	card.resized.connect(_place)
-	resized.connect(_place)
+	# Wrapped labels only know their height after a layout pass, so re-fit whenever it changes.
+	card.minimum_size_changed.connect(_queue_place)
+	resized.connect(_queue_place)
 	_place()
+	_queue_place()
 	_open_anim()
 
 
@@ -52,24 +57,45 @@ func _build() -> void:
 	pass
 
 
+func _queue_place() -> void:
+	if not _place_queued:
+		_place_queued = true
+		_place.call_deferred()
+
+
 func _place() -> void:
-	var w := minf(card_width, size.x - 40.0)
-	card.size = Vector2(w, 0)
+	_place_queued = false
+	# Resizing the card emits signals that lead back here; guard against re-entering.
+	if _placing:
+		return
+	_placing = true
+	var w := minf(card_width, size.x - (0.0 if sheet else 40.0))
+	card.custom_minimum_size.x = w
 	card.reset_size()
-	card.size.x = w
+	card.pivot_offset = card.size * 0.5
+	_apply_position()
+	_placing = false
+
+
+func _apply_position() -> void:
 	if sheet:
-		card.position = Vector2((size.x - w) * 0.5, size.y - card.size.y + 10.0)
+		var y := size.y - card.size.y + 10.0 + _slide * (card.size.y + 40.0)
+		card.position = Vector2((size.x - card.size.x) * 0.5, y)
 	else:
 		card.position = (size - card.size) * 0.5 + Vector2(0, -40)
-	card.pivot_offset = card.size * 0.5
+
+
+func _set_slide(v: float) -> void:
+	_slide = v
+	_apply_position()
 
 
 func _open_anim() -> void:
 	var tw := create_tween()
 	tw.tween_property(dim, "color:a", 0.55, 0.2)
 	if sheet:
-		card.position.y = size.y
-		tw.parallel().tween_property(card, "position:y", size.y - card.size.y + 10.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_set_slide(1.0)
+		tw.parallel().tween_method(_set_slide, 1.0, 0.0, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		card.scale = Vector2(0.6, 0.6)
 		card.modulate.a = 0.0
@@ -85,7 +111,7 @@ func close() -> void:
 	var tw := create_tween()
 	tw.tween_property(dim, "color:a", 0.0, 0.18)
 	if sheet:
-		tw.parallel().tween_property(card, "position:y", size.y + 40.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_method(_set_slide, _slide, 1.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	else:
 		tw.parallel().tween_property(card, "scale", Vector2(0.7, 0.7), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 		tw.parallel().tween_property(card, "modulate:a", 0.0, 0.18)
