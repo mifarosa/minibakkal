@@ -6,6 +6,7 @@ const STRINGS := {
 	"TAP_TO_START": ["Tap to start", "Başlamak için dokun"],
 	"TAGLINE": ["From the farm to the shelf!", "Tarladan rafa!"],
 	"UPGRADES": ["Upgrades", "Geliştirmeler"],
+	"UPGRADES_BTN": ["Upgrades", "Geliştir"],
 	"UPGRADE": ["Upgrade", "Geliştir"],
 	"SETTINGS": ["Settings", "Ayarlar"],
 	"BOOST": ["Boost", "Takviye"],

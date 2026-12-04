@@ -8,6 +8,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container:
       image: barichello/godot-ci:4.3
     steps:
@@ -15,7 +16,21 @@ jobs:
       - name: Import assets
         run: godot --headless --import
       - name: Check that every script compiles
-        run: godot --headless --script res://tools/check_scripts.gd
+        run: timeout 300 godot --headless --script res://tools/check_scripts.gd
       - name: Run tests (unit + headless playthrough)
-        run: godot --headless --fixed-fps 60 --script res://tests/runner.gd 2>&1 | grep -v "mesh_storage.h\|Parameter \"m\" is null"; exit ${PIPESTATUS[0]}
         shell: bash
+        run: |
+          status=0
+          timeout 900 godot --headless --fixed-fps 60 --script res://tests/runner.gd > test.log 2>&1 || status=$?
+          # The dummy renderer of headless mode reports harmless mesh errors; hide them.
+          grep -v 'mesh_storage.h\|Parameter "m" is null' test.log || true
+          # A runtime error aborts a test function without failing a check, so look for them too.
+          if grep -q "SCRIPT ERROR" test.log; then
+            echo "::error::script errors were reported while the tests ran"
+            status=1
+          fi
+          if ! grep -qE "^[0-9]+ passed, 0 failed" test.log; then
+            echo "::error::the test summary is missing or reports failures"
+            status=1
+          fi
+          exit $status

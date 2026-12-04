@@ -139,7 +139,8 @@ func consume(product: String, to: Vector3, time: float = 0.3) -> bool:
 	if n == null:
 		return false
 	var start := n.global_position
-	n.reparent(get_tree().current_scene)
+	var host: Node = get_tree().current_scene
+	n.reparent(host if host else get_tree().root)
 	var tw := n.create_tween()
 	tw.tween_method(func(t: float):
 		if is_instance_valid(n):

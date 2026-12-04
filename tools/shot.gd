@@ -1,6 +1,6 @@
 extends SceneTree
 ## Screenshot and smoke-test harness. Drives the player with a tiny script of goals.
-## Usage: godot --rendering-method gl_compatibility --script res://tools/shot.gd -- <out_dir> <scenario>
+## Usage: godot --rendering-method gl_compatibility --script res://tools/shot.gd -- <out_dir> <scenario> [locale]
 ## Scenarios: title, tutorial, overview, late
 
 var main: Node
@@ -20,6 +20,10 @@ func _initialize() -> void:
 		out_dir = args[0]
 	if args.size() > 1:
 		scenario = args[1]
+	if args.size() > 2:
+		# Optional locale, e.g. "tr", to check that translated text fits.
+		root.get_node("Game").settings["locale"] = args[2]
+		root.get_node("Game").apply_settings()
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")

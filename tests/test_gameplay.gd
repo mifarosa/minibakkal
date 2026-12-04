@@ -15,6 +15,7 @@ func _start(prepare: Callable = Callable()) -> bool:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.skip_title = true
 	tree.root.add_child(main)
+	tree.current_scene = main  # as in the real game, where main.tscn is the main scene
 	var ok := await wait_until(func(): return main.player != null and main.playing, 900)
 	bot = Bot.new(main, Game)
 	return ok

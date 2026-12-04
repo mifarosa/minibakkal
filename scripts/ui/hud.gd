@@ -7,6 +7,8 @@ const Icons := preload("res://scripts/ui/icons.gd")
 const Content := preload("res://scripts/data/content.gd")
 const Joystick := preload("res://scripts/ui/joystick.gd")
 const Panels := preload("res://scripts/ui/panels.gd")
+const SIDE_LABEL_W := 176.0  # widest side button caption that stays on screen
+const QUEST_TEXT_W := 420.0  # room for the quest text next to the icon and reward
 
 signal quest_claim_requested
 
@@ -40,6 +42,7 @@ var _upgrades_btn: Button
 var _upgrades_dot: PanelContainer
 var _boost_btn: Button
 var _boost_label: Label
+var _side_labels: Array[Label] = []
 var _boost_cd: Control
 var _boost_chip: PanelContainer
 var _boost_chip_label: Label
@@ -384,6 +387,8 @@ func _refresh_quest() -> void:
 		_quest_text.text = quest_text_for(q)
 		_quest_text.add_theme_color_override("font_color", UI.TEXT)
 		_quest_text.add_theme_constant_override("outline_size", 0)
+	# Long (mostly Turkish) texts shrink a little to stay on one line before they wrap.
+	_quest_text.add_theme_font_size_override("font_size", _fit_font_size(_quest_text.text, 36, QUEST_TEXT_W, 800))
 	var goal := maxi(1, int(q["goal"]))
 	var prog := int(q["progress"])
 	_quest_count.text = "%s/%s" % [UI.short_number(prog), UI.short_number(goal)]
@@ -437,14 +442,21 @@ func _side_button(icon_name: String, color_name: String, label_key: String, y: f
 	var l := UI.label(label_key, 30, Color.WHITE, 10, 800)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(l)
+	_side_labels.append(l)
+	_fit_side_label(l)
 	box.position = Vector2(root.get_viewport_rect().size.x - 22 - 156, y)
 	box.size = Vector2(156, 190)
 	root.add_child(box)
 	return [b, l]
 
 
+## Shrinks a side button caption so it never runs off the right edge of the screen.
+func _fit_side_label(l: Label) -> void:
+	l.add_theme_font_size_override("font_size", _fit_font_size(tr(l.text), 30, SIDE_LABEL_W, 800))
+
+
 func _build_side_buttons() -> void:
-	var up := _side_button("arrow_up", "orange", "UPGRADES", _top + 420)
+	var up := _side_button("arrow_up", "orange", "UPGRADES_BTN", _top + 420)
 	_upgrades_btn = up[0]
 	_upgrades_btn.pressed.connect(open_upgrades)
 	_upgrades_dot = PanelContainer.new()
@@ -743,6 +755,8 @@ func open_settings() -> void:
 
 func _on_settings_changed() -> void:
 	_refresh_quest()
+	for l in _side_labels:
+		_fit_side_label(l)
 
 
 # ---------------------------------------------------------------- per frame
