@@ -31,7 +31,7 @@ const PRODUCERS := {
 
 # ---------------------------------------------------------------- map
 const STORE_RECT := Rect2(0, -14, 20, 14)  # x, z, width, depth of the shop floor
-const FARM_RECT := Rect2(-15.5, -13, 15.5, 16.5)
+const FARM_RECT := Rect2(-15.5, -16, 15.5, 19.5)
 const MAP_BOUNDS := Rect2(-24, -22, 52, 40)
 const ENTRANCE := Vector3(12.5, 0, 1.2)
 const SIDEWALK_Z := 7.0
@@ -60,7 +60,7 @@ const CHAIN := [
 	{"id": "bed_tomato_c", "kind": "producer", "type": "bed_tomato", "cost": 180, "requires": ["shelf_corn"], "pos": Vector3(-4.0, 0, -8.5)},
 	{"id": "machine_popcorn", "kind": "machine", "product": "popcorn", "cost": 380, "requires": ["stocker_1"], "pos": Vector3(18.4, 0, -11.2)},
 	{"id": "shelf_popcorn", "kind": "shelf", "product": "popcorn", "cost": 260, "requires": ["machine_popcorn"], "pos": Vector3(6.0, 0, -12.6)},
-	{"id": "barn_a", "kind": "producer", "type": "barn", "cost": 550, "requires": ["shelf_popcorn"], "pos": Vector3(-8.5, 0, -10.4)},
+	{"id": "barn_a", "kind": "producer", "type": "barn", "cost": 550, "requires": ["shelf_popcorn"], "pos": Vector3(-8.5, 0, -13.4)},
 	{"id": "shelf_milk", "kind": "shelf", "product": "milk", "cost": 420, "requires": ["barn_a"], "pos": Vector3(10.0, 0, -12.6)},
 	{"id": "bed_corn_b", "kind": "producer", "type": "bed_corn", "cost": 480, "requires": ["shelf_milk"], "pos": Vector3(-8.0, 0, -5.0)},
 	{"id": "stocker_2", "kind": "staff", "role": "stocker", "cost": 650, "requires": ["shelf_milk"], "pos": Vector3(12.0, 0, -4.0)},
@@ -69,7 +69,7 @@ const CHAIN := [
 	{"id": "coop_b", "kind": "producer", "type": "coop", "cost": 900, "requires": ["shelf_ketchup"], "pos": Vector3(-12.5, 0, -5.6)},
 	{"id": "machine_cheese", "kind": "machine", "product": "cheese", "cost": 1400, "requires": ["shelf_ketchup"], "pos": Vector3(18.4, 0, -3.6)},
 	{"id": "shelf_cheese", "kind": "shelf", "product": "cheese", "cost": 1100, "requires": ["machine_cheese"], "pos": Vector3(2.5, 0, -12.6)},
-	{"id": "barn_b", "kind": "producer", "type": "barn", "cost": 1600, "requires": ["shelf_cheese"], "pos": Vector3(-13.0, 0, -10.4)},
+	{"id": "barn_b", "kind": "producer", "type": "barn", "cost": 1600, "requires": ["shelf_cheese"], "pos": Vector3(-13.0, 0, -13.4)},
 	{"id": "stocker_3", "kind": "staff", "role": "stocker", "cost": 1800, "requires": ["shelf_cheese"], "pos": Vector3(16.0, 0, -4.0)},
 	{"id": "bed_corn_c", "kind": "producer", "type": "bed_corn", "cost": 2000, "requires": ["barn_b"], "pos": Vector3(-8.0, 0, -8.5)},
 ]

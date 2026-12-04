@@ -26,7 +26,10 @@ func bake(keys: Array, size: int = 192) -> void:
 		if Icons.rendered.has(key):
 			continue
 		jobs.append([key, _make_viewport(key, size)])
-	if jobs.is_empty():
+	# Headless runs (tests, CI) never draw, so there is nothing to capture: keep the fallbacks.
+	if jobs.is_empty() or DisplayServer.get_name() == "headless":
+		for j in jobs:
+			j[1].queue_free()
 		finished.emit.call_deferred()
 		return
 	await RenderingServer.frame_post_draw

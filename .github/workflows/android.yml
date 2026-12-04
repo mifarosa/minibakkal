@@ -18,6 +18,8 @@ jobs:
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
           godot --headless --quit 2>/dev/null || true
           echo 'export/android/debug_keystore = "'$PWD'/debug.keystore"' >> ~/.config/godot/editor_settings-4.3.tres || true
+      - name: Import assets
+        run: godot --headless --import
       - name: Export APK
         run: |
           mkdir -p build

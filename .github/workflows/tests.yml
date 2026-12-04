@@ -1,0 +1,21 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import assets
+        run: godot --headless --import
+      - name: Check that every script compiles
+        run: godot --headless --script res://tools/check_scripts.gd
+      - name: Run tests (unit + headless playthrough)
+        run: godot --headless --fixed-fps 60 --script res://tests/runner.gd 2>&1 | grep -v "mesh_storage.h\|Parameter \"m\" is null"; exit ${PIPESTATUS[0]}
+        shell: bash

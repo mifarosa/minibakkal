@@ -14,6 +14,8 @@ jobs:
           mkdir -p ~/Library/Application\ Support/Godot/export_templates/4.3.stable
           unzip -q templates.tpz -d tpl
           mv tpl/templates/* ~/Library/Application\ Support/Godot/export_templates/4.3.stable/
+      - name: Import assets
+        run: /Applications/Godot.app/Contents/MacOS/Godot --headless --import
       - name: Export Xcode project
         env:
           IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}

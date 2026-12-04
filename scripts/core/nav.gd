@@ -118,4 +118,8 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 		out.append(raw[j])
 		cur = raw[j]
 		i = j + 1
+	# Spots right next to a station (a cashier's post, a crate) sit inside the blocked margin;
+	# finish the walk there when the last free cell is close.
+	if not is_walkable(to) and goal.distance_to(to) < 1.1:
+		out.append(Vector3(to.x, 0.0, to.z))
 	return out

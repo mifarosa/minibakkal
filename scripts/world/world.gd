@@ -179,6 +179,8 @@ func _farm_fence() -> void:
 	_fence_line(Vector3(x0, 0, z0), Vector3(x0, 0, z1))
 	_fence_line(Vector3(x0, 0, z0), Vector3(-0.25, 0, z0))
 	_fence_line(Vector3(-0.25, 0, 0.2), Vector3(-0.25, 0, z1))
+	# Behind the shop the farm reaches further back than the building.
+	_fence_line(Vector3(-0.25, 0, z0), Vector3(-0.25, 0, Content.STORE_RECT.position.y - 0.5))
 	# Farm props: hay bales, a scarecrow and a water trough.
 	for p in [Vector3(-14.4, 0, 2.4), Vector3(-13.3, 0, 2.6), Vector3(-14.0, 0.62, 2.5)]:
 		_parts.append(Models.cyl(0.42, 0.42, 0.9, Color("f2c94c"), p + Vector3(0, 0.42, 0), Vector3(0, 0, 90), 0.04, 12))
@@ -189,8 +191,8 @@ func _farm_fence() -> void:
 	_parts.append(Models.box(Vector3(0.6, 0.7, 0.35), Color("4aa3f0"), sc + Vector3(0, 1.3, 0), Vector3.ZERO, 0.04))
 	_parts.append(Models.sphere(0.27, Color("f2d28c"), sc + Vector3(0, 1.95, 0), Vector3.ONE, 0.04))
 	_parts.append(Models.cyl(0.18, 0.42, 0.28, Color("e8b54a"), sc + Vector3(0, 2.22, 0), Vector3.ZERO, 0.04, 10))
-	_parts.append(Models.box(Vector3(1.6, 0.45, 0.6), Models.WOOD, Vector3(-11.0, 0.22, -12.3), Vector3.ZERO, 0.04))
-	_parts.append(Models.box(Vector3(1.4, 0.05, 0.42), Color("6ec6f0"), Vector3(-11.0, 0.43, -12.3), Vector3.ZERO, 0.0))
+	_parts.append(Models.box(Vector3(1.6, 0.45, 0.6), Models.WOOD, Vector3(-4.6, 0.22, -15.2), Vector3.ZERO, 0.04))
+	_parts.append(Models.box(Vector3(1.4, 0.05, 0.42), Color("6ec6f0"), Vector3(-4.6, 0.43, -15.2), Vector3.ZERO, 0.0))
 
 
 # ---------------------------------------------------------------- street
@@ -249,7 +251,7 @@ func _scatter(key: String, area: Rect2, count: int, avoid: Array, scale_range :=
 
 
 func _decor() -> void:
-	var play := Rect2(-16.5, -15.5, 38.0, 22.0)
+	var play := Rect2(-16.5, -17.0, 38.0, 23.5)
 	var road := Rect2(-80, 5.6, 160, 9.6)
 	var houses := Rect2(-40, 15.6, 90, 6.0)
 	var avoid := [play, road, houses]
@@ -296,6 +298,7 @@ func build_colliders() -> void:
 		Rect2(f.position.x - 0.3, f.position.y - 0.3, 0.3, f.size.y + 0.3),  # farm left fence
 		Rect2(f.position.x - 0.3, f.position.y - 0.3, f.size.x + 0.3, 0.3),  # farm back fence
 		Rect2(-0.4, 0.2, 0.3, f.end.y - 0.2),  # fence between farm and front yard
+		Rect2(-0.4, f.position.y, 0.3, r.position.y - f.position.y),  # farm fence behind the shop
 		Rect2(-0.5, 5.9, 21.5, 0.4),  # sidewalk edge (player stays in the front yard)
 		Rect2(20.45, 0.0, 0.4, 6.3),  # front yard right edge
 	]

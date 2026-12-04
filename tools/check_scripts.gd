@@ -10,7 +10,7 @@ func _initialize() -> void:
 			bad += 1
 			print("FAILED: ", p)
 	print("checked %d scripts, %d failed" % [paths.size(), bad])
-	quit()
+	quit(1 if bad > 0 else 0)
 
 func _scan(dir: String, out: Array) -> void:
 	for f in DirAccess.get_files_at(dir):

@@ -27,7 +27,7 @@ const Panels := preload("res://scripts/ui/panels.gd")
 const CAM_DIR := Vector3(0.5, 0.7071, 0.5)  # 45 degrees down, looking toward -X -Z
 const CAM_DIST := 40.0
 const CAM_SIZE := 13.5
-const CAM_BOUNDS := Rect2(-14.0, -13.0, 34.0, 18.0)
+const CAM_BOUNDS := Rect2(-14.0, -14.5, 34.0, 19.5)
 
 var nav: Nav
 var fx: FX

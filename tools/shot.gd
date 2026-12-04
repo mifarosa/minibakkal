@@ -11,7 +11,7 @@ var frame := 0
 var steps: Array = []  # each: {"goto": Vector3 or Callable, "until": Callable, "shot": String, "max": int}
 var _step_i := 0
 var _step_frames := 0
-var _path := PackedVector3Array()
+var _bot: RefCounted
 
 
 func _initialize() -> void:
@@ -107,6 +107,7 @@ func _setup_steps() -> void:
 func _process(_delta: float) -> bool:
 	frame += 1
 	if frame == 5:
+		_bot = load("res://tools/bot.gd").new(main, game)
 		_setup_steps()
 	if steps.is_empty() or main.player == null:
 		return false
@@ -121,34 +122,16 @@ func _process(_delta: float) -> bool:
 		done = true
 	elif st.has("goto"):
 		var target: Vector3 = (st["goto"] as Callable).call()
-		var p: Vector3 = main.player.global_position
-		var d := Vector3(target.x - p.x, 0, target.z - p.z)
-		if _step_frames % 12 == 1 or _path.is_empty():
-			_path = main.nav.find_path(p, target)
-		while _path.size() > 1 and Vector2(_path[0].x - p.x, _path[0].z - p.z).length() < 0.4:
-			_path.remove_at(0)
-		# The last waypoint may be snapped to a free nav cell; finish the approach directly.
-		var wp: Vector3 = _path[0] if _path.size() > 1 else target
-		var dw := Vector3(wp.x - p.x, 0, wp.z - p.z)
-		if d.length() > 0.12 and dw.length() > 0.05:
-			# World direction -> joystick (inverse of the camera yaw rotation).
-			var v := dw.normalized().rotated(Vector3.UP, -PI / 4.0)
-			game.move_vec = Vector2(v.x, v.z)
-		else:
-			game.move_vec = Vector2.ZERO
+		var reached: bool = _bot.steer(target)
 		if st.has("shot_at") and _step_frames == int(st["shot_at"]):
 			_shot(st["shot_name"])
 		var until = st.get("until")
-		if until != null:
-			done = (until as Callable).call()
-		else:
-			done = d.length() <= 0.12
+		done = (until as Callable).call() if until != null else reached
 		if _step_frames >= int(st.get("max", 600)):
-			print("step %d timed out at %s (target %s) quest=%s" % [_step_i, p, target, game.quest])
+			print("step %d timed out at %s (target %s) quest=%s" % [_step_i, main.player.global_position, target, game.quest])
 			done = true
 		if done:
-			game.move_vec = Vector2.ZERO
-			_path = PackedVector3Array()
+			_bot.stop()
 	elif st.has("wait"):
 		done = _step_frames >= int(st["wait"])
 	if done:
