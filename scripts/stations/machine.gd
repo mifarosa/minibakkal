@@ -2,6 +2,8 @@ extends "res://scripts/stations/station.gd"
 ## Turns raw items into processed goods: raw goes on the left tray, products come out on the right.
 
 const TRAY_CAP := 8
+const TRAYS := Rect2(-1.5, 0.7, 3.0, 1.1)  # solid tray table in front of the machine
+const FRONT_Z := 2.3  # where people stand to use a tray, just clear of the table
 
 var product := ""
 var input_product := ""
@@ -33,10 +35,11 @@ func _ready() -> void:
 	add_child(_model)
 	input = _make_tray(Vector3(-0.85, 0, 1.25))
 	output = _make_tray(Vector3(0.85, 0, 1.25))
-	add_zone("in", Rect2(-1.55, 0.6, 1.4, 1.6), Color(1, 1, 1, 0.95), Icons.item_tex(input_product))
-	add_zone("out", Rect2(0.15, 0.6, 1.4, 1.6), Color("ffe36b"), Icons.item_tex(product))
+	# The zones reach well past the trays so the player only has to walk up to them.
+	add_zone("in", Rect2(-1.55, 0.6, 1.4, 2.1), Color(1, 1, 1, 0.95), Icons.item_tex(input_product))
+	add_zone("out", Rect2(0.15, 0.6, 1.4, 2.1), Color("ffe36b"), Icons.item_tex(product))
 	add_collider(footprint(), 1.6)
-	add_collider(Rect2(-1.5, 0.7, 3.0, 1.1), 0.5)
+	add_collider(TRAYS, 0.5)
 
 
 func _make_tray(pos: Vector3) -> ItemStack:
@@ -123,12 +126,18 @@ func put_input(from_stack) -> bool:
 	return from_stack.give_to(input, input_product) != ""
 
 
+func block_nav() -> void:
+	super()
+	if main and main.nav:
+		main.nav.block_local(global_transform, TRAYS, 0.3)
+
+
 func access_point() -> Vector3:
-	return zone_center("out")
+	return to_global(Vector3(0.85, 0, FRONT_Z))
 
 
 func input_point() -> Vector3:
-	return zone_center("in")
+	return to_global(Vector3(-0.85, 0, FRONT_Z))
 
 
 func save_stock() -> int:

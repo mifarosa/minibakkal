@@ -51,6 +51,18 @@ func _world_rect(xf: Transform3D, local: Rect2) -> Rect2:
 	return r
 
 
+## Where a path crosses the farm/shop wall (x = -0.25, z < -7.75), or "" when it does not.
+func _crosses_shop_wall(from: Vector3, path: PackedVector3Array) -> String:
+	var a := from
+	for b in path:
+		if (a.x + 0.25) * (b.x + 0.25) < 0.0:
+			var z := a.z + (b.z - a.z) * (-0.25 - a.x) / (b.x - a.x)
+			if z < -7.75:
+				return "crosses the wall at z=%.2f" % z
+		a = b
+	return ""
+
+
 func test_tutorial_playthrough() -> void:
 	check(await _start(), "the game scene starts")
 	if not failures.is_empty():
@@ -93,6 +105,14 @@ func test_full_shop_paths_and_sales() -> void:
 		var path2: PackedVector3Array = nav.find_path(main.register.cashier_spot(), st.access_point())
 		var end2: Vector3 = path2[path2.size() - 1]
 		check(end2.distance_to(st.access_point()) < 0.8, "staff can reach %s" % id)
+	# Paths between the farm and the shop must go through the opening, never through the wall.
+	for fid in main.stations:
+		var farm = main.stations[fid]
+		if farm.global_position.x > 0.0:
+			continue
+		for s in main.shelves():
+			var walk: PackedVector3Array = nav.find_path(farm.access_point(), s.access_point())
+			check(_crosses_shop_wall(farm.access_point(), walk) == "", "path %s -> %s %s" % [fid, s.id, _crosses_shop_wall(farm.access_point(), walk)])
 	check_eq(main.staff.size(), 4, "all staff are hired")
 	# Interaction zones must not lie under another station.
 	for id in main.stations:

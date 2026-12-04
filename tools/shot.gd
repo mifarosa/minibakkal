@@ -24,7 +24,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
 	game._new_game()
-	if scenario in ["late", "map", "street"]:
+	if scenario in ["late", "map", "street", "machines"]:
 		_prepare_late_game()
 	main = load("res://scenes/main.tscn").instantiate()
 	main.skip_title = scenario != "title"
@@ -57,6 +57,12 @@ func _setup_steps() -> void:
 				{"wait": 10},
 				{"do": func(): main.player.global_position = Vector3(1.5, 0, -6.0); main.camera.size = 34.0},
 				{"wait": 60, "shot": "map"},
+			]
+		"machines":
+			steps = [
+				{"wait": 10},
+				{"do": func(): main.player.global_position = Vector3(15.5, 0, -6.5)},
+				{"wait": 120, "shot": "machines"},
 			]
 		"street":
 			steps = [

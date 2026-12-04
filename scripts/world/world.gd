@@ -317,7 +317,9 @@ func setup_nav(nav) -> void:
 	var r := Content.STORE_RECT
 	var f := Content.FARM_RECT
 	nav.set_rect(Rect2(r.position.x + 0.3, r.position.y + 0.3, r.size.x - 0.6, r.size.y - 0.6), false)
-	nav.set_rect(Rect2(f.position.x + 0.4, f.position.y + 0.4, f.size.x - 0.4, f.size.y - 0.8), false)
+	# The farm stops short of the fence/wall line at x = -0.5..0 so that paths between the farm and
+	# the shop can only use the opening below (0.5 m cells would otherwise join across the wall).
+	nav.set_rect(Rect2(f.position.x + 0.4, f.position.y + 0.4, f.size.x - 0.9, f.size.y - 0.8), false)
 	nav.set_rect(Rect2(-0.9, -7.5, 1.6, 7.2), false)  # opening between farm and shop
 	nav.set_rect(Rect2(11.3, -0.6, 2.4, 7.0), false)  # entrance path
 	nav.set_rect(Rect2(-40, 6.2, 90, 1.8), false)  # sidewalk

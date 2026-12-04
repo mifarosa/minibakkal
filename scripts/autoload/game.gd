@@ -46,6 +46,7 @@ var move_vec := Vector2.ZERO  # set by the virtual joystick
 var speed_boost_until := 0.0
 var streak := 0  # happy customers in a row (resets when someone leaves unhappy)
 var offline_earned := 0  # set on load, consumed by the welcome panel
+var sim_time := -1.0  # simulated clock for headless tools; negative means real time
 var _last_quest_type := ""
 var _rng := RandomNumberGenerator.new()
 
@@ -57,8 +58,9 @@ func _ready() -> void:
 	apply_settings()
 
 
+## Seconds since the epoch. Tools that fast-forward the game drive the clock through `sim_time`.
 func now() -> float:
-	return Time.get_unix_time_from_system()
+	return sim_time if sim_time >= 0.0 else Time.get_unix_time_from_system()
 
 
 # ---------------------------------------------------------------- economy
