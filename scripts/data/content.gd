@@ -95,6 +95,9 @@ const TUTORIAL := [
 	{"type": "unlock", "goal": 1, "reward": 15, "text": "Q_T_UNLOCK", "target": "pad"},
 ]
 
+# Daily gift calendar (base coins for days 1..7 in a row; scaled by level in Game.daily_reward()).
+const DAILY := [40, 60, 90, 120, 160, 220, 400]
+
 # Level thresholds: XP needed to go from level L to L+1.
 static func xp_for_level(lvl: int) -> int:
 	return roundi(14.0 * pow(float(lvl), 1.45))

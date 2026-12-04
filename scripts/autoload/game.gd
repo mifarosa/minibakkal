@@ -13,6 +13,7 @@ signal quest_completed(reward: int)
 signal settings_changed
 signal toast(text: String, icon: String)
 signal boost_changed
+signal streak_changed(value: int, broke: bool)
 
 const SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 2
@@ -32,15 +33,18 @@ var pending_cash := 0  # money lying on the register pile
 var quest := {}  # active quest: type, goal, progress, reward, text, product
 var quest_index := 0  # position in the tutorial; past the end means generated quests
 var quests_done := 0
-var stats := {"served": 0, "sold": 0, "earned": 0, "vip": 0, "unlocks": 0}
+var stats := {"served": 0, "sold": 0, "earned": 0, "vip": 0, "unlocks": 0, "best_streak": 0}
 var settings := {"sound": true, "music": true, "vibration": true, "locale": ""}
 var boost_until := 0.0
 var boost_ready_at := 0.0
 var last_time := 0.0
+var daily_day := 0  # local day number of the last claimed daily gift
+var daily_streak := 0  # calendar slot (1..7) of the last claim
 
 # ---------------------------------------------------------------- runtime state
 var move_vec := Vector2.ZERO  # set by the virtual joystick
 var speed_boost_until := 0.0
+var streak := 0  # happy customers in a row (resets when someone leaves unhappy)
 var offline_earned := 0  # set on load, consumed by the welcome panel
 var _last_quest_type := ""
 var _rng := RandomNumberGenerator.new()
@@ -108,6 +112,27 @@ func register_sale(items: Array, vip: bool) -> void:
 		gained += 3
 	quest_event("serve", "", 1)
 	add_xp(gained)
+
+
+# ---------------------------------------------------------------- happy customer streak
+
+## Extra share of a sale paid as a tip while the streak runs: +5% per customer, up to +50%.
+func streak_bonus() -> float:
+	return clampf(0.05 * float(streak - 1), 0.0, 0.5)
+
+
+func add_streak() -> void:
+	streak += 1
+	if streak > int(stats.get("best_streak", 0)):
+		stats["best_streak"] = streak
+	streak_changed.emit(streak, false)
+
+
+func break_streak() -> void:
+	var had := streak
+	streak = 0
+	if had > 0:
+		streak_changed.emit(0, had >= 2)
 
 
 # ---------------------------------------------------------------- XP and levels
@@ -366,6 +391,41 @@ func _generate_quest() -> Dictionary:
 	return q
 
 
+# ---------------------------------------------------------------- daily gift
+
+## Local calendar day number (changes at local midnight).
+func today() -> int:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	return int(floor((now() + bias * 60.0) / 86400.0))
+
+
+func daily_available() -> bool:
+	return quest_index >= Content.TUTORIAL.size() and today() > daily_day
+
+
+## Calendar slot (0..6) a claim made now would take: consecutive days advance, a missed day restarts.
+func daily_slot() -> int:
+	if daily_day > 0 and today() == daily_day + 1:
+		return daily_streak % Content.DAILY.size()
+	return 0
+
+
+func daily_reward(slot: int) -> int:
+	return roundi(float(Content.DAILY[slot]) * (1.0 + 0.3 * (level - 1)))
+
+
+func claim_daily() -> int:
+	if not daily_available():
+		return 0
+	var slot := daily_slot()
+	var amount := daily_reward(slot)
+	daily_streak = slot + 1
+	daily_day = today()
+	add_money(amount)
+	save_game()
+	return amount
+
+
 # ---------------------------------------------------------------- offline earnings
 
 func idle_rate_per_second() -> float:
@@ -443,7 +503,7 @@ func save_game() -> void:
 		"upgrades": upgrades, "pad_paid": pad_paid, "stocks": stocks, "pending_cash": pending_cash,
 		"quest": quest, "quest_index": quest_index, "quests_done": quests_done, "stats": stats,
 		"settings": settings, "boost_until": boost_until, "boost_ready_at": boost_ready_at,
-		"time": last_time,
+		"time": last_time, "daily_day": daily_day, "daily_streak": daily_streak,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -479,6 +539,8 @@ func load_game() -> void:
 	boost_until = float(data.get("boost_until", 0.0))
 	boost_ready_at = float(data.get("boost_ready_at", 0.0))
 	last_time = float(data.get("time", 0.0))
+	daily_day = int(data.get("daily_day", 0))
+	daily_streak = int(data.get("daily_streak", 0))
 	_ensure_starting_content()
 	_compute_offline()
 
@@ -495,11 +557,14 @@ func _new_game() -> void:
 	quest = {}
 	quest_index = 0
 	quests_done = 0
-	stats = {"served": 0, "sold": 0, "earned": 0, "vip": 0, "unlocks": 0}
+	stats = {"served": 0, "sold": 0, "earned": 0, "vip": 0, "unlocks": 0, "best_streak": 0}
+	streak = 0
 	boost_until = 0.0
 	boost_ready_at = 0.0
 	last_time = 0.0
 	offline_earned = 0
+	daily_day = 0
+	daily_streak = 0
 	_ensure_starting_content()
 
 

@@ -118,3 +118,44 @@ func test_save_and_load_round_trip() -> void:
 	check_eq(int(Game.pad_paid.get("shelf_egg", 0)), 12, "pad payment restored")
 	Game._new_game()
 	Game.save_game()
+
+
+func test_happy_streak_bonus_grows_and_breaks() -> void:
+	Game._new_game()
+	check_eq(Game.streak_bonus(), 0.0, "no bonus without a streak")
+	var events := []
+	var cb := func(v: int, broke: bool): events.append([v, broke])
+	Game.streak_changed.connect(cb)
+	for i in 4:
+		Game.add_streak()
+	check_eq(Game.streak, 4, "streak counts happy customers")
+	check(is_equal_approx(Game.streak_bonus(), 0.15), "bonus is 5% per customer after the first")
+	for i in 30:
+		Game.add_streak()
+	check(is_equal_approx(Game.streak_bonus(), 0.5), "bonus is capped at 50%")
+	check_eq(int(Game.stats["best_streak"]), 34, "best streak is recorded")
+	Game.break_streak()
+	Game.streak_changed.disconnect(cb)
+	check_eq(Game.streak, 0, "an unhappy customer breaks the streak")
+	check(events.back() == [0, true], "breaking a long streak is announced")
+
+
+func test_daily_gift_calendar() -> void:
+	Game._new_game()
+	check(not Game.daily_available(), "no daily gift during the tutorial")
+	Game.quest_index = Content.TUTORIAL.size()
+	check(Game.daily_available(), "first daily gift after the tutorial")
+	var first := Game.claim_daily()
+	check_eq(first, Game.daily_reward(0), "first claim pays day 1")
+	check(not Game.daily_available(), "only one gift per day")
+	check_eq(Game.claim_daily(), 0, "a second claim the same day pays nothing")
+	Game.daily_day = Game.today() - 1
+	check_eq(Game.daily_slot(), 1, "coming back the next day advances the calendar")
+	Game.claim_daily()
+	check_eq(Game.daily_streak, 2, "streak advances")
+	Game.daily_day = Game.today() - 3
+	check_eq(Game.daily_slot(), 0, "missing a day restarts the calendar")
+	Game.daily_day = Game.today() - 1
+	Game.daily_streak = Content.DAILY.size()
+	check_eq(Game.daily_slot(), 0, "after day 7 the calendar starts over")
+	check(Game.daily_reward(Content.DAILY.size() - 1) > Game.daily_reward(0), "the last day pays the most")

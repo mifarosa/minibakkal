@@ -168,6 +168,7 @@ func _start_playing() -> void:
 	hud.set_visible_animated(true)
 	if Game.offline_earned > 0:
 		_show_welcome_back()
+	_check_daily()
 	if player.moved_time() < 0.5 and Game.stats["served"] == 0:
 		hud.show_move_hint()
 		_hint_shown = true
@@ -499,6 +500,20 @@ func _show_welcome_back() -> void:
 	_queue_panel(p)
 
 
+func _check_daily() -> void:
+	if not Game.daily_available():
+		return
+	for p in _pending_panels + hud.modal_layer.get_children():
+		if p is Panels.DailyPanel:
+			return
+	var d := Panels.DailyPanel.new()
+	d.on_claim = func(b: Button, amount: int):
+		if amount > 0:
+			Sfx.play("cash", 1.0, -2.0)
+			hud.fly_coins(b.get_global_rect().get_center(), clampi(amount / 10, 6, 14))
+	_queue_panel(d)
+
+
 func _queue_panel(p: Control) -> void:
 	if hud.panel_open():
 		_pending_panels.append(p)
@@ -682,3 +697,5 @@ func _notification(what: int) -> void:
 			Game._compute_offline()
 			if Game.offline_earned > 0:
 				_show_welcome_back()
+		if playing:
+			_check_daily()

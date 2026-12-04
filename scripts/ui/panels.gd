@@ -151,7 +151,7 @@ class SettingsPanel extends Modal:
 		body.add_child(_separator())
 		var stats_title := UI.text("STATS", 40, UI.TEXT, 800)
 		body.add_child(stats_title)
-		for k in [["STAT_SERVED", "served"], ["STAT_SOLD", "sold"], ["STAT_EARNED", "earned"]]:
+		for k in [["STAT_SERVED", "served"], ["STAT_SOLD", "sold"], ["STAT_EARNED", "earned"], ["STAT_STREAK", "best_streak"]]:
 			var h := HBoxContainer.new()
 			var l := UI.text(k[0], 32, UI.TEXT_SOFT, 600)
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -318,3 +318,87 @@ class InfoPanel extends Modal:
 			p.color_initial_ramp = g
 			add_child(p)
 			p.emitting = true
+
+
+# ---------------------------------------------------------------- daily gift
+
+class DailyPanel extends Modal:
+	var on_claim: Callable  # called with (collect button, amount) after claiming
+
+	func _init() -> void:
+		card_width = 940.0
+		closable = false
+
+	func _build() -> void:
+		body.alignment = BoxContainer.ALIGNMENT_CENTER
+		body.add_theme_constant_override("separation", 18)
+		var hero := Control.new()
+		hero.custom_minimum_size = Vector2(0, 190)
+		var ic := UI.icon("gift", 190, 256)
+		ic.pivot_offset = Vector2(95, 120)
+		hero.add_child(ic)
+		hero.resized.connect(func(): ic.position = Vector2(hero.size.x * 0.5 - 95, 0))
+		body.add_child(hero)
+		var wob := ic.create_tween().set_loops()
+		wob.tween_property(ic, "rotation", 0.08, 0.5).set_trans(Tween.TRANS_SINE)
+		wob.tween_property(ic, "rotation", -0.08, 0.5).set_trans(Tween.TRANS_SINE)
+		var t := UI.label("DAILY_GIFT", 74, UI.GOLD, 22, 800)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.add_child(t)
+		var sub := UI.text("DAILY_TEXT", 36, UI.TEXT, 700)
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(sub)
+		var today := Game.daily_slot()
+		var rows := [HBoxContainer.new(), HBoxContainer.new()]
+		for r in rows:
+			(r as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+			(r as HBoxContainer).add_theme_constant_override("separation", 16)
+			body.add_child(r)
+		for i in Content.DAILY.size():
+			rows[0 if i < 4 else 1].add_child(_day_card(i, today))
+		var btn := UI.button("COLLECT", "green", 50, Vector2(0, 124), "coin")
+		btn.pressed.connect(func():
+			var amount := Game.claim_daily()
+			if on_claim.is_valid():
+				on_claim.call(btn, amount)
+			close()
+		)
+		body.add_child(btn)
+
+	func _day_card(i: int, today: int) -> Control:
+		var claimed := i < today
+		var is_today := i == today
+		var big := i == Content.DAILY.size() - 1
+		var face := Color("e6f7df") if claimed else (Color("fff0c2") if is_today else Color.WHITE)
+		var edge := Color("8fd47f") if claimed else (Color("ffb020") if is_today else UI.PAPER_DARK)
+		var p := PanelContainer.new()
+		var st := UI.box(face, 30, edge, 8 if is_today else 6)
+		st.content_margin_left = 8
+		st.content_margin_right = 8
+		st.content_margin_top = 8
+		st.content_margin_bottom = 14
+		p.add_theme_stylebox_override("panel", st)
+		p.custom_minimum_size = Vector2(300 if big else 196, 232)
+		var v := VBoxContainer.new()
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 0)
+		p.add_child(v)
+		var day := UI.text(tr("DAY_N") % (i + 1), 30, UI.TEXT_SOFT, 800)
+		day.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(day)
+		var icon_name := "check" if claimed else ("gift" if big else "coin")
+		var ic := UI.icon(icon_name, 100 if big else 88, 128)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(ic)
+		var amt := UI.label(UI.short_number(Game.daily_reward(i)), 42, UI.GOLD if is_today else Color.WHITE, 12, 800)
+		if not is_today:
+			amt.add_theme_color_override("font_outline_color", UI.TEXT_SOFT if not claimed else Color("6dbb5c"))
+		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(amt)
+		if is_today:
+			p.resized.connect(func(): p.pivot_offset = p.size * 0.5)
+			var tw := p.create_tween().set_loops()
+			tw.tween_property(p, "scale", Vector2(1.07, 1.07), 0.45).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(p, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+		return p

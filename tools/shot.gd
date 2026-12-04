@@ -74,6 +74,13 @@ func _setup_steps() -> void:
 				{"wait": 25},
 				{"do": func(): main.hud.banner("RUSH_HOUR", "orange", "RUSH_HOUR_SUB")},
 				{"wait": 22, "shot": "ui_banner"},
+				{"wait": 120},
+				{"do": func():
+					game.quest_index = 5
+					game.daily_day = game.today() - 1
+					game.daily_streak = 2
+					main._check_daily()},
+				{"wait": 50, "shot": "ui_daily"},
 			]
 		"late":
 			steps = [
@@ -82,6 +89,11 @@ func _setup_steps() -> void:
 				{"wait": 30, "shot": "late_farm"},
 				{"goto": func(): return Vector3(12, 0, -10), "max": 300},
 				{"wait": 600, "shot": "late_store"},
+				{"goto": func(): return main.register.cash_point(), "max": 300},
+				{"do": func():
+					for i in 6:
+						game.add_streak()},
+				{"wait": 30, "shot": "late_register"},
 			]
 		_:
 			steps = [

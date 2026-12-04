@@ -18,6 +18,8 @@ var _collect_t := 0.0
 var _collected := 0
 var _collect_count := 0
 var _cash_glow := 0.0
+var _streak_badge: Node3D
+var _streak_label: Label3D
 
 
 func footprint() -> Rect2:
@@ -48,10 +50,11 @@ func _ready() -> void:
 	pile.position = Vector3(2.4, 0.12, -0.55)
 	add_child(pile)
 	add_zone("serve", Rect2(-1.3, -2.2, 2.75, 1.5))
-	add_zone("cash", Rect2(1.62, -1.5, 1.6, 1.95), Color("9ff28f"))
+	add_zone("cash", Rect2(1.55, -1.8, 1.75, 2.25), Color("9ff28f"))
 	add_collider(footprint(), 1.1)
 	add_collider(Rect2(1.95, -1.0, 0.9, 0.9), 0.4)
 	_sync_pile(true)
+	_build_streak_badge()
 
 
 func queue_spot(i: int) -> Vector3:
@@ -139,9 +142,14 @@ func _finish() -> void:
 	serving = null
 	var items: Array = c.bought.duplicate()
 	var value := Game.sale_value(items, c.vip)
-	var tip := 0
+	var happy: bool = c.mood > 0.5
+	if happy:
+		Game.add_streak()
+	else:
+		Game.break_streak()
+	var tip := roundi(value * Game.streak_bonus()) if happy else 0
 	if c.mood > 0.6 and randf() < 0.3:
-		tip = maxi(1, roundi(value * 0.25))
+		tip += maxi(1, roundi(value * 0.25))
 	Game.register_sale(items, c.vip)
 	if _bag:
 		c.take_bag(_bag)
@@ -153,6 +161,74 @@ func _finish() -> void:
 	c.on_paid(value, tip)
 	queue.erase(c)
 	_notify_queue()
+
+
+# ---------------------------------------------------------------- happy streak badge
+
+func _build_streak_badge() -> void:
+	_streak_badge = Node3D.new()
+	_streak_badge.position = Vector3(0, 2.75, 0)
+	_streak_badge.visible = false
+	add_child(_streak_badge)
+	var heart := Sprite3D.new()
+	heart.texture = Icons.tex("heart", 128)
+	heart.pixel_size = 0.78 / 128.0
+	heart.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	heart.no_depth_test = true
+	heart.shaded = false
+	heart.render_priority = 6
+	heart.position = screen_right() * -0.42
+	_streak_badge.add_child(heart)
+	_streak_label = Label3D.new()
+	_streak_label.font = UI.font_3d(800)
+	_streak_label.font_size = 100
+	_streak_label.outline_size = 24
+	_streak_label.outline_modulate = UI.INK
+	_streak_label.modulate = Color("ffd23f")
+	_streak_label.pixel_size = 0.0068
+	_streak_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_streak_label.no_depth_test = true
+	_streak_label.render_priority = 7
+	_streak_label.outline_render_priority = 6
+	_streak_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_streak_label.position = screen_right() * -0.08
+	_streak_badge.add_child(_streak_label)
+	Game.streak_changed.connect(_on_streak)
+
+
+func _on_streak(v: int, broke: bool) -> void:
+	if broke:
+		_streak_label.modulate = Color("ff6b5e")
+		var tw := _streak_badge.create_tween()
+		for k in 3:
+			tw.tween_property(_streak_badge, "position:x", 0.12, 0.04)
+			tw.tween_property(_streak_badge, "position:x", -0.12, 0.04)
+		tw.tween_property(_streak_badge, "scale", Vector3.ONE * 0.01, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			_streak_badge.visible = false
+			_streak_badge.position.x = 0.0
+			_streak_badge.scale = Vector3.ONE
+		)
+		if near_player(14.0):
+			Sfx.play("error", 0.8, -10.0)
+		return
+	if v < 2:
+		_streak_badge.visible = false
+		return
+	_streak_badge.visible = true
+	_streak_label.modulate = Color("ffd23f") if v < 10 else Color("ff9de2")
+	_streak_label.text = "x%d" % v
+	_streak_badge.scale = Vector3.ONE * 1.45
+	var tw2 := _streak_badge.create_tween()
+	tw2.tween_property(_streak_badge, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if near_player(14.0):
+		Sfx.play("ding", 1.0 + 0.04 * mini(v, 20), -5.0)
+	if v % 5 == 0:
+		var top := global_position + Vector3(0, 3.2, 0)
+		main.fx.confetti(top, 24, 4.0)
+		main.fx.float_text(top + Vector3(0, 0.5, 0), tr("STREAK_GREAT"), Color("ff9de2"), 84, 1.4, 0.9)
+		if near_player(14.0):
+			Sfx.play("sparkle", 1.1, -4.0)
 
 
 ## Adds money to the pile with bricks flying in from `from`.
@@ -214,8 +290,9 @@ func access_point() -> Vector3:
 	return cashier_spot()
 
 
+## A spot inside the cash zone next to the pile (the pile itself is solid).
 func cash_point() -> Vector3:
-	return zone_center("cash")
+	return to_global(Vector3(2.42, 0, -1.42))
 
 
 func serve_point() -> Vector3:

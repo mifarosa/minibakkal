@@ -370,6 +370,7 @@ func on_paid(_value: int, tip: int) -> void:
 
 func _give_up_queue() -> void:
 	main.register.leave_queue(self)
+	Game.break_streak()
 	mood = 0.0
 	main.fx.emoji(global_position + Vector3(0, 2.9, 0), "angry", 0.9)
 	Sfx.play_varied("angry", 0.95, 0.05, -6.0)
@@ -381,9 +382,11 @@ func _leave(happy: bool) -> void:
 	state = S.LEAVE
 	_face_dir = Vector3.ZERO
 	_show_bubble("", 0)
-	if not happy and bought.is_empty() and mood >= 0.5:
-		mood = 0.3
-		main.fx.emoji(global_position + Vector3(0, 2.9, 0), "angry", 0.8)
+	if not happy and bought.is_empty():
+		Game.break_streak()
+		if mood >= 0.5:
+			mood = 0.3
+			main.fx.emoji(global_position + Vector3(0, 2.9, 0), "angry", 0.8)
 	_walk_to(Content.ENTRANCE + Vector3(randf_range(-0.5, 0.5), 0, 4.0))
 
 
