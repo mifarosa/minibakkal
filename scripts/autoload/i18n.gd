@@ -74,7 +74,7 @@ const STRINGS := {
 
 	# Things that can be unlocked.
 	"N_SHELF": ["%s Shelf", "%s Rafı"],
-	"N_BED_TOMATO": ["Tomato Bed", "Domates Tarhı"],
+	"N_BED_TOMATO": ["Tomato Patch", "Domates Bahçesi"],
 	"N_BED_CORN": ["Corn Field", "Mısır Tarlası"],
 	"N_COOP": ["Chicken Coop", "Tavuk Kümesi"],
 	"N_BARN": ["Cow Barn", "İnek Ahırı"],
@@ -99,15 +99,15 @@ const STRINGS := {
 	"U_MARKETING_D": ["More customers visit", "Daha çok müşteri gelir"],
 
 	# Quests.
-	"Q_T_HARVEST": ["Harvest 4 tomatoes", "Tarhtan 4 domates topla"],
+	"Q_T_HARVEST": ["Harvest 4 tomatoes", "Bahçeden 4 domates topla"],
 	"Q_T_STOCK": ["Put 4 tomatoes on the shelf", "Rafa 4 domates diz"],
 	"Q_T_SERVE": ["Serve a customer at the register", "Kasada bir müşteriye hizmet et"],
 	"Q_T_COLLECT": ["Pick up the money at the register", "Kasadaki paraları topla"],
-	"Q_T_UNLOCK": ["Open a new tomato bed", "Yeni bir domates tarhı aç"],
+	"Q_T_UNLOCK": ["Open a new tomato patch", "Yeni bir domates bahçesi aç"],
 	"Q_SELL": ["Sell %d %s", "%d %s sat"],
 	"Q_HARVEST": ["Harvest %d %s", "%d %s topla"],
 	"Q_SERVE": ["Serve %d customers", "%d müşteriye hizmet et"],
-	"Q_EARN": ["Collect %d money", "%d para topla"],
+	"Q_EARN": ["Earn %d coins", "%d para kazan"],
 	"Q_UPGRADE": ["Buy an upgrade", "Bir geliştirme satın al"],
 	"Q_VIP": ["Serve a VIP customer", "Bir VIP müşteriye hizmet et"],
 	"QUEST": ["Task", "Görev"],

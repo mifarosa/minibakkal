@@ -24,7 +24,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
 	game._new_game()
-	if scenario == "late":
+	if scenario in ["late", "map", "street"]:
 		_prepare_late_game()
 	main = load("res://scenes/main.tscn").instantiate()
 	main.skip_title = scenario != "title"
@@ -38,6 +38,7 @@ func _prepare_late_game() -> void:
 	game.quest = {}
 	game.level = 6
 	game.money = 5000
+	game.daily_day = game.today()
 	for s in load("res://scripts/data/content.gd").CHAIN:
 		game.unlocked[s["id"]] = true
 	game.stocks = {}
@@ -50,6 +51,20 @@ func _setup_steps() -> void:
 			steps = [{"wait": 40, "shot": "title"}]
 		"overview":
 			steps = [{"wait": 40, "shot": "overview"}]
+		"map":
+			# Zoomed-out view of the whole late-game map.
+			steps = [
+				{"wait": 10},
+				{"do": func(): main.player.global_position = Vector3(1.5, 0, -6.0); main.camera.size = 34.0},
+				{"wait": 60, "shot": "map"},
+			]
+		"street":
+			steps = [
+				{"wait": 10},
+				{"do": func(): main.player.global_position = Vector3(6.0, 0, 5.0)},
+				{"wait": 150, "shot": "street_a"},
+				{"wait": 90, "shot": "street_b"},
+			]
 		"ui":
 			game.add_money(900)
 			steps = [

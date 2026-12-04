@@ -10,6 +10,7 @@ const IconBaker := preload("res://scripts/core/icon_baker.gd")
 const Icons := preload("res://scripts/ui/icons.gd")
 const UI := preload("res://scripts/ui/ui_kit.gd")
 const World := preload("res://scripts/world/world.gd")
+const Traffic := preload("res://scripts/world/traffic.gd")
 const Player := preload("res://scripts/actors/player.gd")
 const Customer := preload("res://scripts/actors/customer.gd")
 const Staff := preload("res://scripts/actors/staff.gd")
@@ -68,6 +69,7 @@ func _ready() -> void:
 	add_child(world)
 	world.build_colliders()
 	world.setup_nav(nav)
+	add_child(Traffic.new())
 	fx = FX.new()
 	add_child(fx)
 	_build_camera()
@@ -169,7 +171,7 @@ func _start_playing() -> void:
 	if Game.offline_earned > 0:
 		_show_welcome_back()
 	_check_daily()
-	if player.moved_time() < 0.5 and Game.stats["served"] == 0:
+	if player.moved_time() < 0.5 and Game.quest_index == 0 and Game.stats["served"] == 0:
 		hud.show_move_hint()
 		_hint_shown = true
 

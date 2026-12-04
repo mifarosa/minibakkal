@@ -267,7 +267,7 @@ static func parts_for(key: String) -> Array:
 		"rock": return _rock()
 		"lamp": return _lamp()
 		"bench": return _bench()
-		"car": return _car(Color(args[1]) if args.size() > 1 else RED)
+		"car": return _car(Color(args[1]) if args.size() > 1 else RED, int(args[2]) if args.size() > 2 else 0)
 		"arrow": return _arrow()
 		"gift": return _gift()
 		"torso": return _torso(args)
@@ -641,19 +641,49 @@ static func _bench() -> Array:
 	]
 
 
-static func _car(body: Color) -> Array:
-	var parts := [
-		box(Vector3(1.05, 0.5, 2.1), body, Vector3(0, 0.5, 0), Vector3.ZERO, 0.05),
-		box(Vector3(0.95, 0.45, 1.1), body.lightened(0.1), Vector3(0, 0.95, -0.1), Vector3.ZERO, 0.05),
-		box(Vector3(0.97, 0.3, 1.0), Color("bfe9ff"), Vector3(0, 0.98, -0.1), Vector3.ZERO, 0.0),
-		box(Vector3(0.2, 0.1, 0.05), Color("fff3b0"), Vector3(0.32, 0.55, 1.06), Vector3.ZERO, 0.0),
-		box(Vector3(0.2, 0.1, 0.05), Color("fff3b0"), Vector3(-0.32, 0.55, 1.06), Vector3.ZERO, 0.0),
-		box(Vector3(0.2, 0.1, 0.05), RED, Vector3(0.32, 0.55, -1.06), Vector3.ZERO, 0.0),
-		box(Vector3(0.2, 0.1, 0.05), RED, Vector3(-0.32, 0.55, -1.06), Vector3.ZERO, 0.0),
-	]
-	for x in [-0.5, 0.5]:
-		for z in [-0.65, 0.65]:
-			parts.append(cyl(0.22, 0.22, 0.18, Color("2a2a30"), Vector3(x, 0.22, z), Vector3(0, 0, 90), 0.03, 12))
+## Street car facing +Z. Variant 0 is a hatchback, 1 a van, 2 a pickup with crates of produce.
+static func _car(body: Color, variant := 0) -> Array:
+	var glass := Color("bfe9ff")
+	var trim := Color("3a3f4a")
+	var parts := []
+	match variant:
+		1:
+			parts.append_array([
+				box(Vector3(1.15, 1.05, 2.3), body, Vector3(0, 0.82, -0.05), Vector3.ZERO, 0.05),
+				box(Vector3(1.17, 0.36, 0.5), glass, Vector3(0, 1.08, 0.82), Vector3.ZERO, 0.0),
+				box(Vector3(1.17, 0.3, 1.1), glass, Vector3(0, 1.1, -0.25), Vector3.ZERO, 0.0),
+				box(Vector3(1.18, 0.12, 2.32), WHITE, Vector3(0, 0.62, -0.05), Vector3.ZERO, 0.0),
+			])
+		2:
+			parts.append_array([
+				box(Vector3(1.1, 0.48, 2.3), body, Vector3(0, 0.5, 0), Vector3.ZERO, 0.05),
+				box(Vector3(1.0, 0.5, 0.85), body.lightened(0.1), Vector3(0, 0.98, 0.52), Vector3.ZERO, 0.05),
+				box(Vector3(1.02, 0.3, 0.7), glass, Vector3(0, 1.02, 0.55), Vector3.ZERO, 0.0),
+				box(Vector3(1.0, 0.08, 1.2), trim, Vector3(0, 0.75, -0.5), Vector3.ZERO, 0.0),
+			])
+			parts.append_array(at(_crate(), Vector3(0, 0.78, -0.5), 90, 0.75))
+			for i in 4:
+				parts.append_array(at(_tomato(), Vector3(-0.17 + (i % 2) * 0.34, 0.9, -0.3 - float(i >> 1) * 0.32), i * 50.0, 0.95))
+			for x in [-0.15, 0.15]:
+				parts.append_array(at(_milk(), Vector3(x, 0.9, -0.98), 0, 0.85))
+		_:
+			parts.append_array([
+				box(Vector3(1.05, 0.5, 2.1), body, Vector3(0, 0.5, 0), Vector3.ZERO, 0.05),
+				box(Vector3(0.95, 0.45, 1.1), body.lightened(0.1), Vector3(0, 0.95, -0.1), Vector3.ZERO, 0.05),
+				box(Vector3(0.97, 0.3, 1.0), glass, Vector3(0, 0.98, -0.1), Vector3.ZERO, 0.0),
+			])
+	var half := 1.16 if variant == 1 else (1.16 if variant == 2 else 1.06)
+	var light_y := 0.62 if variant == 1 else 0.55
+	for x in [-0.32, 0.32]:
+		parts.append(box(Vector3(0.22, 0.12, 0.05), Color("fff3b0"), Vector3(x, light_y, half), Vector3.ZERO, 0.0))
+		parts.append(box(Vector3(0.22, 0.12, 0.05), RED, Vector3(x, light_y, -half), Vector3.ZERO, 0.0))
+	parts.append(box(Vector3(1.12, 0.12, 0.12), trim, Vector3(0, 0.3, half - 0.02), Vector3.ZERO, 0.0))
+	parts.append(box(Vector3(1.12, 0.12, 0.12), trim, Vector3(0, 0.3, -half + 0.02), Vector3.ZERO, 0.0))
+	var wheel_z := 0.78 if variant != 0 else 0.65
+	for x in [-0.52, 0.52]:
+		for z in [-wheel_z, wheel_z]:
+			parts.append(cyl(0.23, 0.23, 0.18, Color("2a2a30"), Vector3(x, 0.23, z), Vector3(0, 0, 90), 0.03, 12))
+			parts.append(cyl(0.1, 0.1, 0.19, METAL, Vector3(x, 0.23, z), Vector3(0, 0, 90), 0.0, 8))
 	return parts
 
 
