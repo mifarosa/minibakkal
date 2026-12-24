@@ -56,7 +56,7 @@ func _build_badge() -> void:
 	_icon.no_depth_test = true
 	_badge.add_child(_icon)
 	_label = Label3D.new()
-	_label.font = UI.font_3d(800)
+	_label.font = UI.font_3d()
 	_label.font_size = 80
 	_label.outline_size = 22
 	_label.outline_modulate = UI.INK

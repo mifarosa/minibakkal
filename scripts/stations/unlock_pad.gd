@@ -80,7 +80,7 @@ func _ready() -> void:
 	add_child(_coin)
 	_coin.transform = Transform3D(flat, up_on_screen * -0.05 + CAM_RIGHT * -0.62 + Vector3(0, 0.05, 0))
 	_price = Label3D.new()
-	_price.font = UI.font_3d(800)
+	_price.font = UI.font_3d()
 	_price.font_size = 92
 	_price.outline_size = 22
 	_price.outline_modulate = UI.INK
@@ -91,7 +91,7 @@ func _ready() -> void:
 	add_child(_price)
 	_price.transform = Transform3D(flat, up_on_screen * -0.05 + CAM_RIGHT * -0.32 + Vector3(0, 0.05, 0))
 	_name = Label3D.new()
-	_name.font = UI.font_3d(800)
+	_name.font = UI.font_3d()
 	_name.font_size = 56
 	_name.outline_size = 16
 	_name.outline_modulate = UI.INK

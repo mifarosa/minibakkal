@@ -48,7 +48,7 @@ func _ready() -> void:
 	Game.upgrades_changed.connect(func(): stack.capacity = Game.carry_capacity())
 	_max_label = Label3D.new()
 	_max_label.text = "MAX"
-	_max_label.font = UI.font_3d(800)
+	_max_label.font = UI.font_3d()
 	_max_label.font_size = 72
 	_max_label.outline_size = 20
 	_max_label.modulate = Color("ff5d5d")

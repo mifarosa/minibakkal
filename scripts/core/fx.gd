@@ -151,7 +151,7 @@ func sparkle(pos: Vector3, amount: int = 14, radius: float = 1.0) -> void:
 func float_text(pos: Vector3, text: String, color := Color.WHITE, size: int = 76, rise: float = 1.3, hold: float = 0.55) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
-	l.font = UI.font_3d(800)
+	l.font = UI.font_3d()
 	l.font_size = size
 	l.outline_size = 20
 	l.modulate = color

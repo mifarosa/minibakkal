@@ -22,6 +22,7 @@ const COLORS := {
 	"white": [Color("fffdf8"), Color("d8c8ab")],
 }
 
+const MSDF_SIZE := 48
 const GLYPHS_3D := "0123456789+-/.,%!?:×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzçğıöşüÇĞİÖŞÜ"
 
 static var _fonts := {}
@@ -38,31 +39,21 @@ static func font(weight: int = 700) -> Font:
 	return _fonts[key]
 
 
-## MSDF font for Label3D: stays sharp at any zoom and supports thick outlines.
-static func font_3d(weight: int = 800) -> Font:
-	var key := "3d%d" % weight
-	if not _fonts.has(key):
-		var src: FontFile = load("res://assets/fonts/Baloo2.ttf")
+## MSDF font for Label3D: stays sharp at any zoom and supports thick outlines. It is a copy of the UI
+## font without crossing outlines, see tools/make_label_font.py.
+static func font_3d() -> Font:
+	if not _fonts.has("3d"):
 		var f := FontFile.new()
-		f.data = src.data
+		f.data = (load("res://assets/fonts/Baloo2Labels.ttf") as FontFile).data
 		f.multichannel_signed_distance_field = true
 		f.msdf_pixel_range = 18
-		f.msdf_size = 48
-		var fv := FontVariation.new()
-		fv.base_font = f
-		fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
-		_draw_glyphs(fv, f.msdf_size)
-		_fonts[key] = fv
-	return _fonts[key]
-
-
-## Draws all letters and digits into the font's texture right away. Glyphs added later change that texture
-## under labels that are already on screen, which then show white boxes.
-static func _draw_glyphs(f: Font, size: int) -> void:
-	var ts := TextServerManager.get_primary_interface()
-	var rid: RID = f.get_rids()[0]
-	for c in GLYPHS_3D:
-		ts.font_render_range(rid, Vector2i(size, 0), c.unicode_at(0), c.unicode_at(0))
+		f.msdf_size = MSDF_SIZE
+		# Drawn now, while nobody is playing, rather than one by one in the middle of the game.
+		var ts := TextServerManager.get_primary_interface()
+		for c in GLYPHS_3D:
+			ts.font_render_range(f.get_rids()[0], Vector2i(MSDF_SIZE, 0), c.unicode_at(0), c.unicode_at(0))
+		_fonts["3d"] = f
+	return _fonts["3d"]
 
 
 static func theme() -> Theme:

@@ -150,7 +150,7 @@ func _store() -> void:
 func _sign_text(pos: Vector3) -> void:
 	var l := Label3D.new()
 	l.text = "MİNİ BAKKAL"
-	l.font = UI.font_3d(800)
+	l.font = UI.font_3d()
 	l.font_size = 150
 	l.outline_size = 26
 	l.modulate = Color("fff8ec")

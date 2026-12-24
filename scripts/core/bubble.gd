@@ -23,7 +23,7 @@ func _ready() -> void:
 	_bg.pixel_size = 1.05 / 128.0
 	_icon = _sprite(8)
 	_count = Label3D.new()
-	_count.font = UI.font_3d(800)
+	_count.font = UI.font_3d()
 	_count.font_size = 50
 	_count.outline_size = 14
 	_count.outline_modulate = UI.INK

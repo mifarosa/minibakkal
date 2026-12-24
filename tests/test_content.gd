@@ -133,6 +133,33 @@ func test_upgrades_are_well_formed() -> void:
 		check(float(u["growth"]) > 1.0, "upgrade %s must get pricier" % id)
 
 
+## A distance field whose outline crosses itself shows up as a white box in the shop.
+func test_every_3d_character_is_readable() -> void:
+	var f := UI.font_3d()
+	var ts := TextServerManager.get_primary_interface()
+	var rid: RID = f.get_rids()[0]
+	var size := Vector2i(UI.MSDF_SIZE, 0)
+	for c in UI.GLYPHS_3D:
+		var g := ts.font_get_glyph_index(rid, UI.MSDF_SIZE, c.unicode_at(0), 0)
+		check(g > 0, "the font has " + c)
+		var img := ts.font_get_texture_image(rid, size, ts.font_get_glyph_texture_idx(rid, size, g))
+		var r := Rect2i(ts.font_get_glyph_uv_rect(rid, size, g)).grow(-1)
+		var solid := 0
+		var rim := 0
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				if _solid(img.get_pixel(x, y)):
+					solid += 1
+					rim += int(x == r.position.x or y == r.position.y or x == r.end.x - 1 or y == r.end.y - 1)
+		check(solid > 20 and solid < r.get_area() * 0.6, "%s has a shape (%d of %d)" % [c, solid, r.get_area()])
+		check_eq(rim, 0, "%s is empty around the edge" % c)
+
+
+## Whether a texel lies inside the letter, decided the way the shader does it.
+func _solid(v: Color) -> bool:
+	return minf(maxf(minf(v.r, v.g), minf(maxf(v.r, v.g), v.b)), v.a) > 0.5
+
+
 func test_big_numbers_stay_short() -> void:
 	var old := TranslationServer.get_locale()
 	TranslationServer.set_locale("en")

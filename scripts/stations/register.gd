@@ -182,7 +182,7 @@ func _build_streak_badge() -> void:
 	heart.position = screen_right() * -0.42
 	_streak_badge.add_child(heart)
 	_streak_label = Label3D.new()
-	_streak_label.font = UI.font_3d(800)
+	_streak_label.font = UI.font_3d()
 	_streak_label.font_size = 100
 	_streak_label.outline_size = 24
 	_streak_label.outline_modulate = UI.INK
