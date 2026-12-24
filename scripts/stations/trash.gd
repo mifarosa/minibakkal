@@ -1,5 +1,5 @@
 extends "res://scripts/stations/station.gd"
-## Trash bin: stand next to it for a moment to throw away everything you carry.
+## Trash bin: stand still next to it for a moment to throw away everything you carry.
 
 const DWELL := 0.55
 
@@ -19,9 +19,14 @@ func _ready() -> void:
 	add_collider(footprint(), 1.0)
 
 
+func access_point() -> Vector3:
+	return to_global(Vector3(0.0, 0, -0.85))
+
+
 func _process(delta: float) -> void:
 	var p = main.player
-	var inside: bool = player_in("trash") and p.stack.count() > 0
+	# It sits on the way from the farm to the shop: walking past must never cost anything.
+	var inside: bool = player_in("trash") and not p.moving and p.stack.count() > 0
 	glow_zone("trash", inside, delta)
 	var mat: ShaderMaterial = zones["trash"]["mat"]
 	if not inside:

@@ -1,5 +1,6 @@
 extends CharacterBody3D
-## The shop owner: walks with the joystick (or WASD) and carries a wobbling stack of goods.
+## The shop owner: walks with the joystick (or WASD), or on their own to a tapped place, and
+## carries a wobbling stack of goods.
 
 const Person := preload("res://scripts/actors/person.gd")
 const ItemStack := preload("res://scripts/core/item_stack.gd")
@@ -18,6 +19,10 @@ var _max_label: Label3D
 var _max_shown := false
 var _full_flash := 0.0
 var _moved_time := 0.0
+var _goal := Vector3.INF  # where a tap sent the player; INF when steering by hand
+var _path := PackedVector3Array()
+var _repath_t := 0.0
+var _stuck_t := 0.0
 
 
 func _ready() -> void:
@@ -72,6 +77,11 @@ func _physics_process(delta: float) -> void:
 	input = input.limit_length(1.0)
 	# Screen up is world (-1, 0, -1): rotate the input by the camera yaw.
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, PI / 4.0)
+	if is_walking_to_goal():
+		if input != Vector2.ZERO:
+			stop_walking()  # the thumb always wins over a tapped goal
+		elif active:
+			dir = _goal_direction(delta)
 	var max_speed := Game.player_speed()
 	var target := dir * max_speed
 	var accel := 70.0 if target.length() > _vel.length() else 45.0
@@ -83,6 +93,10 @@ func _physics_process(delta: float) -> void:
 	position.y = 0.0
 	var speed01 := actual.length() / max_speed
 	moving = speed01 > 0.1
+	if is_walking_to_goal() and active:
+		_stuck_t = _stuck_t + delta if not moving else 0.0
+		if _stuck_t > 0.7:
+			stop_walking()
 	if dir.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-delta * 16.0))
 		_moved_time += delta
@@ -100,6 +114,44 @@ func _physics_process(delta: float) -> void:
 			if main:
 				main.fx.puff(global_position + Vector3(0, 0.08, 0) - actual.normalized() * 0.3, Color(1, 0.98, 0.92, 1), 2, 0.22, 0.9)
 	_update_max_label(delta)
+
+
+# ---------------------------------------------------------------- walking to a tapped place
+
+func walk_to(goal: Vector3) -> void:
+	_goal = Vector3(goal.x, 0.0, goal.z)
+	_repath_t = 0.0
+	_stuck_t = 0.0
+
+
+func stop_walking() -> void:
+	_goal = Vector3.INF
+	_path = PackedVector3Array()
+
+
+func is_walking_to_goal() -> bool:
+	return _goal != Vector3.INF
+
+
+func _goal_direction(delta: float) -> Vector3:
+	var p := global_position
+	var to_goal := Vector3(_goal.x - p.x, 0, _goal.z - p.z)
+	if to_goal.length() < 0.18:
+		stop_walking()
+		return Vector3.ZERO
+	_repath_t -= delta
+	if _repath_t <= 0.0 or _path.is_empty():
+		_repath_t = 0.25
+		_path = main.nav.find_path(p, _goal)
+	while _path.size() > 1 and Vector2(_path[0].x - p.x, _path[0].z - p.z).length() < 0.4:
+		_path.remove_at(0)
+	# The path ends in the middle of a nav cell; finish the approach straight to the goal.
+	var next := _path[0] if _path.size() > 1 else _goal
+	var d := Vector3(next.x - p.x, 0, next.z - p.z)
+	if d.length() < 0.05:
+		d = to_goal
+	# Slow down on the last step instead of overshooting.
+	return d.normalized() * clampf(to_goal.length() / 0.5, 0.35, 1.0)
 
 
 func moved_time() -> float:

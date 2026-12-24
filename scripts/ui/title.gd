@@ -1,5 +1,6 @@
 extends Control
-## Title screen: animated logo with sun rays over the live shop, "tap to start".
+## Title screen: animated logo with sun rays over the live shop. The first start asks which hand
+## holds the phone (that tap also starts the game); later it is just "tap to start".
 
 const UI := preload("res://scripts/ui/ui_kit.gd")
 const Icons := preload("res://scripts/ui/icons.gd")
@@ -12,6 +13,7 @@ var _cart: Control
 var _tap_row: CenterContainer
 var _tap: PanelContainer
 var _hand: TextureRect
+var _picker: Control  # first start only
 var _done := false
 var _t := 0.0
 
@@ -106,6 +108,9 @@ func _ready() -> void:
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(l)
 	_tap_row.add_child(_tap)
+	if not Game.settings["hand_chosen"]:
+		_tap_row.visible = false
+		_build_picker(vs)
 	var ver := UI.label("v" + str(ProjectSettings.get_setting("application/config/version", "1.0")), 30, Color(1, 1, 1, 0.75), 8, 700)
 	ver.position = Vector2(vs.x - 170, vs.y - 80)
 	ver.size = Vector2(140, 50)
@@ -118,6 +123,49 @@ func _ready() -> void:
 	tw.tween_property(_logo, "scale", Vector2.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(_rays, "modulate:a", 1.0, 0.8)
 	tw.tween_property(_tap, "modulate:a", 1.0, 0.3)
+	if _picker:
+		_picker.modulate.a = 0.0
+		tw.parallel().tween_property(_picker, "modulate:a", 1.0, 0.3)
+
+
+## Two big buttons, each on the side of its hand.
+func _build_picker(vs: Vector2) -> void:
+	_picker = Control.new()
+	_picker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_picker.position = Vector2(0, vs.y - UI.safe_insets(vs).y - 560.0)
+	_picker.size = Vector2(vs.x, 520)
+	add_child(_picker)
+	var q := UI.label("PICK_HAND", 54, Color.WHITE, 18, 800)
+	q.size = Vector2(vs.x, 80)
+	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_picker.add_child(q)
+	var sub := UI.label("PICK_HAND_SUB", 36, Color.WHITE, 14, 700)
+	sub.size = Vector2(vs.x, 60)
+	sub.position.y = 74
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_picker.add_child(sub)
+	var w := minf((vs.x - 100.0) * 0.5, 480.0)
+	for hand in ["left", "right"]:
+		var b := UI.button("", "orange" if hand == "left" else "green", 46, Vector2(w, 300))
+		b.size = Vector2(w, 300)
+		b.position = Vector2(vs.x * 0.5 - w - 14.0 if hand == "left" else vs.x * 0.5 + 14.0, 160)
+		_picker.add_child(b)
+		var ic := UI.icon("hand", 150, 220)
+		ic.size = Vector2(150, 150)
+		ic.position = Vector2((w - 150.0) * 0.5, 28)
+		# The drawn hand is a right hand seen from the back: mirror it for the left.
+		ic.flip_h = hand == "left"
+		b.add_child(ic)
+		var l := UI.label("HAND_%s_BIG" % hand.to_upper(), 50, Color.WHITE, 16, 800)
+		l.size = Vector2(w, 80)
+		l.position = Vector2(0, 186)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_child(l)
+		b.pressed.connect(func():
+			Game.settings["hand_chosen"] = true
+			Game.set_setting("hand", hand)
+			start()
+		)
 
 
 func _logo_word(text: String, size: int, color: Color, pos: Vector2, rot: float) -> Label:
@@ -168,14 +216,14 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(e: InputEvent) -> void:
-	if _done:
+	if _done or _picker:
 		return
 	if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
 		start()
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not _done and e is InputEventKey and e.pressed:
+	if not _done and not _picker and e is InputEventKey and e.pressed:
 		start()
 
 
@@ -190,6 +238,8 @@ func start() -> void:
 	tw.tween_property(_tap, "scale", Vector2(1.15, 1.15), 0.08)
 	tw.tween_property(_logo, "position:y", -500.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(_tap, "modulate:a", 0.0, 0.2)
+	if _picker:
+		tw.parallel().tween_property(_picker, "modulate:a", 0.0, 0.2)
 	tw.parallel().tween_property(_rays, "modulate:a", 0.0, 0.3)
 	tw.parallel().tween_property(self, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(func():

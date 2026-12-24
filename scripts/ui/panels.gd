@@ -11,26 +11,82 @@ const Content := preload("res://scripts/data/content.gd")
 
 class UpgradesPanel extends Modal:
 	var _rows := {}
-
-	func _init() -> void:
-		sheet = true
-		card_width = 1080.0
+	var _branch_card: PanelContainer
+	var _branch_btn: Button
 
 	func _build() -> void:
 		header("UPGRADES")
 		var scroll := ScrollContainer.new()
-		scroll.custom_minimum_size = Vector2(0, 1080)
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.scroll_deadzone = 24
 		var list := VBoxContainer.new()
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		list.add_theme_constant_override("separation", 20)
+		list.add_theme_constant_override("separation", 16)
 		scroll.add_child(list)
 		body.add_child(scroll)
 		for id in Content.UPGRADES:
 			list.add_child(_row(id))
+		_branch_card = _branch_row()
+		list.add_child(_branch_card)
+		if Game.all_unlocked():
+			list.move_child(_branch_card, 0)
+		footer_close()
+		# As tall as its rows, but never higher than the thumb can work with.
+		var most := get_viewport_rect().size.y * 0.62
+		scroll.custom_minimum_size = Vector2(0, minf(list.get_combined_minimum_size().y, most))
 		Game.money_changed.connect(_on_money)
 		Game.upgrades_changed.connect(_refresh_all)
 		_refresh_all()
+
+	## The long-term goal: progress of this shop, then the button that opens the next one.
+	func _branch_row() -> PanelContainer:
+		var ready := Game.all_unlocked()
+		var panel := PanelContainer.new()
+		panel.mouse_filter = Control.MOUSE_FILTER_PASS
+		var st := UI.box(Color("fff0c2"), 36, Color("f0cf7a"), 9)
+		st.set_content_margin_all(20)
+		st.content_margin_bottom = 26
+		panel.add_theme_stylebox_override("panel", st)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 22)
+		panel.add_child(h)
+		var ic := UI.icon("store", 120, 180)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 4)
+		v.add_child(UI.text("BRANCH_TITLE", 42, UI.TEXT, 800))
+		var desc := UI.text("BRANCH_READY" if ready else "BRANCH_PROGRESS", 30, UI.TEXT_SOFT, 600)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(desc)
+		h.add_child(v)
+		if ready:
+			_branch_btn = UI.button("", "gold", 42, Vector2(240, 112), "coin")
+			_branch_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_branch_btn.pressed.connect(_ask_branch)
+			h.add_child(_branch_btn)
+			thumb_side(h, _branch_btn)
+		else:
+			var bar := UI.Bar.new()
+			bar.custom_minimum_size = Vector2(0, 40)
+			bar.back_color = Color("eadfcb")
+			bar.fill_color = Color("ffb938")
+			bar.ratio = float(Game.built_count()) / Game.buildable_count()
+			var n := UI.label("%d/%d" % [Game.built_count(), Game.buildable_count()], 28, Color.WHITE, 9, 800)
+			n.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			bar.add_child(n)
+			v.add_child(bar)
+		return panel
+
+	func _ask_branch() -> void:
+		if not Game.can_open_branch():
+			Sfx.play("error", 1.0, -4.0)
+			return
+		get_tree().call_group("branch_host", "ask_new_branch")
 
 	func _row(id: String) -> Control:
 		var u: Dictionary = Content.UPGRADES[id]
@@ -39,15 +95,16 @@ class UpgradesPanel extends Modal:
 		var st := UI.box(Color.WHITE, 36, UI.PAPER_DARK, 9)
 		st.content_margin_left = 22
 		st.content_margin_right = 22
-		st.content_margin_top = 20
-		st.content_margin_bottom = 24
+		st.content_margin_top = 14
+		st.content_margin_bottom = 20
+		panel.mouse_filter = Control.MOUSE_FILTER_PASS
 		panel.add_theme_stylebox_override("panel", st)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 22)
 		panel.add_child(h)
 		var ic := PanelContainer.new()
 		ic.add_theme_stylebox_override("panel", UI.box(col, 64, col.darkened(0.3), 9))
-		ic.custom_minimum_size = Vector2(132, 132)
+		ic.custom_minimum_size = Vector2(120, 120)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var icon := UI.icon(u["icon"], 92, 144)
 		ic.add_child(icon)
@@ -55,28 +112,38 @@ class UpgradesPanel extends Modal:
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_theme_constant_override("separation", 4)
-		var name_l := UI.text(u["name"], 42, UI.TEXT, 800)
+		v.add_theme_constant_override("separation", -4)
+		var name_l := UI.text(u["name"], 40, UI.TEXT, 800)
 		v.add_child(name_l)
 		var desc := UI.text(u["desc"], 30, UI.TEXT_SOFT, 600)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(desc)
+		var level_row := HBoxContainer.new()
+		level_row.add_theme_constant_override("separation", 18)
 		var pips := HBoxContainer.new()
-		pips.add_theme_constant_override("separation", 8)
+		pips.add_theme_constant_override("separation", 6)
 		for i in int(u["max"]):
 			var pip := Panel.new()
-			pip.custom_minimum_size = Vector2(46, 18)
+			pip.custom_minimum_size = Vector2(30, 18)
+			pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			pips.add_child(pip)
-		v.add_child(pips)
+		level_row.add_child(pips)
+		var effect := UI.text("", 32, col.darkened(0.35), 800)
+		level_row.add_child(effect)
+		v.add_child(level_row)
 		h.add_child(v)
 		var btn := UI.button("", "green", 44, Vector2(240, 116), "coin")
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.pressed.connect(_buy.bind(id, panel))
 		h.add_child(btn)
-		_rows[id] = {"btn": btn, "pips": pips, "color": col, "panel": panel}
+		thumb_side(h, btn)
+		_rows[id] = {"btn": btn, "pips": pips, "color": col, "panel": panel, "effect": effect}
 		return panel
 
 	func _refresh_all() -> void:
+		if _branch_btn:
+			_branch_btn.text = UI.short_number(Game.branch_cost())
+			UI.style_button(_branch_btn, "gold" if Game.can_open_branch() else "grey")
 		for id in _rows:
 			_refresh(id)
 
@@ -88,6 +155,8 @@ class UpgradesPanel extends Modal:
 			var pip: Panel = pips.get_child(i)
 			var filled := i < lvl
 			pip.add_theme_stylebox_override("panel", UI.box(r["color"] if filled else Color("eadfcb"), 9))
+		var now_text := Game.upgrade_effect_text(id, lvl)
+		(r["effect"] as Label).text = now_text if Game.upgrade_maxed(id) else "%s  ›  %s" % [now_text, Game.upgrade_effect_text(id, lvl + 1)]
 		var btn: Button = r["btn"]
 		if Game.upgrade_maxed(id):
 			btn.text = tr("MAX")
@@ -136,14 +205,12 @@ class SettingsPanel extends Modal:
 	var _reset_armed := false
 	var _lang_btn: Button
 
-	func _init() -> void:
-		card_width = 900.0
-
 	func _build() -> void:
 		header("SETTINGS")
 		_toggle_row("sound", "SOUND", "sound")
 		_toggle_row("music", "MUSIC", "music")
 		_toggle_row("vibration", "VIBRATION", "vibration")
+		_hand_row()
 		var row := _row_base("globe", "LANGUAGE")
 		_lang_btn = UI.button("LANG_NAME", "blue", 38, Vector2(250, 96))
 		_lang_btn.pressed.connect(_toggle_lang)
@@ -151,7 +218,7 @@ class SettingsPanel extends Modal:
 		body.add_child(_separator())
 		var stats_title := UI.text("STATS", 40, UI.TEXT, 800)
 		body.add_child(stats_title)
-		for k in [["STAT_SERVED", "served"], ["STAT_SOLD", "sold"], ["STAT_EARNED", "earned"], ["STAT_STREAK", "best_streak"]]:
+		for k in [["STAT_SERVED", "served"], ["STAT_SOLD", "sold"], ["STAT_EARNED", "earned"], ["STAT_ORDERS", "orders"], ["STAT_STREAK", "best_streak"]]:
 			var h := HBoxContainer.new()
 			var l := UI.text(k[0], 32, UI.TEXT_SOFT, 600)
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -159,13 +226,30 @@ class SettingsPanel extends Modal:
 			h.add_child(UI.text(UI.short_number(int(Game.stats[k[1]])), 34, UI.TEXT, 800))
 			body.add_child(h)
 		body.add_child(_separator())
-		_reset_btn = UI.button("RESET", "red", 36, Vector2(0, 100), "refresh")
+		_reset_btn = UI.button("RESET", "white", 30, Vector2(420, 84), "refresh")
+		_reset_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_reset_btn.pressed.connect(_on_reset)
 		body.add_child(_reset_btn)
 		var credits := UI.text("CREDITS", 24, UI.TEXT_SOFT, 500)
 		credits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		credits.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(credits)
+		footer_close()
+
+	## Two buttons side by side; the chosen hand is colored.
+	func _hand_row() -> void:
+		var row := _row_base("hand", "HAND")
+		var btns := {}
+		for hand in ["left", "right"]:
+			var b := UI.button("HAND_" + hand.to_upper(), "white", 36, Vector2(170, 96))
+			b.pressed.connect(func():
+				Game.set_setting("hand", hand)
+				for k in btns:
+					UI.style_button(btns[k], "green" if k == hand else "grey")
+			)
+			UI.style_button(b, "green" if Game.settings["hand"] == hand else "grey")
+			btns[hand] = b
+			row.add_child(b)
 
 	func _separator() -> Control:
 		var s := Panel.new()
@@ -209,10 +293,12 @@ class SettingsPanel extends Modal:
 		if not _reset_armed:
 			_reset_armed = true
 			_reset_btn.text = "RESET_CONFIRM"
+			UI.style_button(_reset_btn, "red")
 			get_tree().create_timer(3.0).timeout.connect(func():
 				if is_instance_valid(_reset_btn):
 					_reset_armed = false
 					_reset_btn.text = "RESET"
+					UI.style_button(_reset_btn, "white")
 			)
 			return
 		Game.reset_progress()
@@ -232,7 +318,6 @@ class InfoPanel extends Modal:
 	var confetti := false
 
 	func _init() -> void:
-		card_width = 860.0
 		closable = false
 
 	func _build() -> void:
@@ -302,7 +387,7 @@ class InfoPanel extends Modal:
 			p.lifetime = 2.4
 			p.one_shot = true
 			p.explosiveness = 0.9
-			p.position = Vector2(size.x * 0.5, size.y * 0.3)
+			p.position = Vector2(size.x * 0.5, size.y * 0.45)
 			p.direction = Vector2(0, -1)
 			p.spread = 70.0
 			p.initial_velocity_min = 700.0
@@ -326,7 +411,6 @@ class DailyPanel extends Modal:
 	var on_claim: Callable  # called with (collect button, amount) after claiming
 
 	func _init() -> void:
-		card_width = 940.0
 		closable = false
 
 	func _build() -> void:

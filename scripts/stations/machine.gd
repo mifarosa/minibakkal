@@ -83,7 +83,9 @@ func _process(delta: float) -> void:
 func _handle_player(delta: float) -> void:
 	var p = main.player
 	var in_in := player_in("in")
-	var can_in: bool = in_in and p.stack.count(input_product) > 0 and not input.is_full()
+	# What a waiting courier still needs stays in the basket.
+	var spare: int = p.stack.count(input_product) - Game.order_remaining(input_product)
+	var can_in: bool = in_in and spare > 0 and not input.is_full()
 	glow_zone("in", can_in, delta)
 	if can_in:
 		_tick_in -= delta
@@ -134,6 +136,14 @@ func block_nav() -> void:
 
 func access_point() -> Vector3:
 	return to_global(Vector3(0.85, 0, FRONT_Z))
+
+
+## Tapping the machine means its input when the player carries something for it.
+func tap_point(world_pos: Vector3) -> Vector3:
+	var l := to_local(world_pos)
+	if l.z > TRAYS.position.y and absf(l.x) > 0.15:
+		return input_point() if l.x < 0.0 else access_point()
+	return input_point() if main.player.stack.count(input_product) > 0 and output.count() == 0 else access_point()
 
 
 func input_point() -> Vector3:

@@ -2,6 +2,8 @@ extends "res://scripts/stations/station.gd"
 ## A pay-in pad for the next thing to build. Stand on it and money flows in until it is paid.
 
 const SIZE := 2.4
+const DWELL_STILL := 0.12  # standing on the pad starts paying almost at once ...
+const DWELL_MOVING := 0.9  # ... walking across it does not
 
 var cost := 0
 var paid := 0
@@ -12,6 +14,7 @@ var _coin: Sprite3D
 var _icon: Sprite3D
 var _name: Label3D
 var _tick := 0.0
+var _dwell := 0.0
 var _anim := 0.0
 var _warned := false
 var _brick_toggle := false
@@ -21,7 +24,7 @@ var _glow := 0.0
 func setup(m: Node, s: Dictionary) -> void:
 	super(m, s)
 	name = "pad_" + id
-	cost = int(s["cost"])
+	cost = Game.step_cost(s)
 	paid = int(Game.pad_paid.get(id, 0))
 	icon_key = _icon_key_for(s)
 
@@ -118,11 +121,15 @@ func _process(delta: float) -> void:
 		_mat.set_shader_parameter("glow", g)
 	if not inside:
 		_tick = 0.0
+		_dwell = 0.0
 		_warned = false
 		if Engine.get_process_frames() % 20 == 0:
 			_refresh()
 		return
 	if paid >= cost:
+		return
+	_dwell += delta
+	if _dwell < (DWELL_MOVING if main.player.moving else DWELL_STILL):
 		return
 	if Game.money <= 0:
 		if not _warned:
@@ -154,6 +161,10 @@ func player_in_pad() -> bool:
 		return false
 	var l := to_local(main.player.global_position)
 	return absf(l.x) < SIZE * 0.5 and absf(l.z) < SIZE * 0.5
+
+
+func footprint() -> Rect2:
+	return Rect2(-SIZE * 0.5, -SIZE * 0.5, SIZE, SIZE)
 
 
 func _fly_brick() -> void:

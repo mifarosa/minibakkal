@@ -1,16 +1,25 @@
 extends CanvasLayer
-## In-game HUD: level and XP, money, the quest card, side buttons, toasts, the guide pointer,
-## coin flights and popup panels.
+## In-game HUD, laid out for one hand: the top of the screen only shows things (level, money, the
+## courier's order), everything that is tapped sits at the bottom under the thumb. The button column
+## follows the playing hand, and a drag that starts on a button still steers.
 
 const UI := preload("res://scripts/ui/ui_kit.gd")
 const Icons := preload("res://scripts/ui/icons.gd")
 const Content := preload("res://scripts/data/content.gd")
 const Joystick := preload("res://scripts/ui/joystick.gd")
 const Panels := preload("res://scripts/ui/panels.gd")
-const SIDE_LABEL_W := 176.0  # widest side button caption that stays on screen
-const QUEST_TEXT_W := 420.0  # room for the quest text next to the icon and reward
+const OrderTicket := preload("res://scripts/ui/order_ticket.gd")
+
+const MARGIN := 26.0
+const DOCK_W := 152.0  # width of the button column
+const DOCK_LABEL_W := 176.0  # widest button caption that stays on screen
+const QUEST_H := 138.0
+const QUEST_MAX_W := 820.0
+const QUEST_FIXED_W := 192.0  # icon, gaps and margins of the quest card, without text and reward
 
 signal quest_claim_requested
+signal quest_go_requested  # the unfinished quest was tapped: walk to where it can be done
+signal order_go_requested
 
 var main: Node
 var root: Control
@@ -19,7 +28,10 @@ var fx_layer: Control
 var modal_layer: Control
 var top_layer: Control  # above panels: coin flights
 
+var _insets := Vector2.ZERO  # unsafe height at the top and bottom of the screen
 var _top := 0.0
+var _awning: UI.Awning
+var _level_box: Control
 var _money_pill: PanelContainer
 var _money_label: Label
 var _money_icon: TextureRect
@@ -32,57 +44,64 @@ var _xp_label: Label
 var _quest_card: PanelContainer
 var _quest_icon: TextureRect
 var _quest_text: Label
+var _quest_sub: Label
+var _quest_bar_row: Control
 var _quest_bar: UI.Bar
 var _quest_count: Label
-var _quest_reward: HBoxContainer
+var _quest_reward: PanelContainer
 var _quest_reward_label: Label
 var _quest_done := false
 var _quest_pulse := 0.0
+var _dock: Array[Control] = []  # button column, bottom to top
 var _upgrades_btn: Button
 var _upgrades_dot: PanelContainer
 var _boost_btn: Button
 var _boost_label: Label
-var _side_labels: Array[Label] = []
+var _dock_labels: Array[Label] = []
 var _boost_cd: Control
+var _chips: HBoxContainer
 var _boost_chip: PanelContainer
 var _boost_chip_label: Label
+var _streak_chip: PanelContainer
+var _streak_chip_label: Label
 var _settings_btn: Button
+var _ticket: OrderTicket
 var _toasts: VBoxContainer
 var _pointer: TextureRect
-var _pointer_icon: TextureRect
 var _hint: Control
 var _wiggle_t := 0.0
 var _panel_open := false
+var _banners: Array = []  # waiting announcements
+var _banner_busy := false
 
 
 func _ready() -> void:
 	layer = 10
+	# Panels pause the shop; the HUD keeps running.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	UI.Awning.main_color = Content.branch_theme(Game.branch)["awning"]
 	root = Control.new()
 	root.theme = UI.theme()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	_top = _safe_top() + 26.0
 	joystick = Joystick.new()
 	root.add_child(joystick)
+	_awning = UI.Awning.new()
+	root.add_child(_awning)
 	_build_level()
 	_build_money()
+	_build_chips()
+	_ticket = OrderTicket.new()
+	root.add_child(_ticket)
+	joystick.relay(_ticket, func(): order_go_requested.emit())
+	_build_dock()
 	_build_quest()
-	_build_side_buttons()
 	_build_toasts()
 	_build_pointer()
-	fx_layer = Control.new()
-	fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(fx_layer)
-	modal_layer = Control.new()
-	modal_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(modal_layer)
-	top_layer = Control.new()
-	top_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	top_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top_layer)
+	fx_layer = _full_layer()
+	modal_layer = _full_layer()
+	top_layer = _full_layer()
 	_shown_money = Game.money
 	Game.money_changed.connect(_on_money_changed)
 	Game.xp_changed.connect(func(_x, _n, _l): _refresh_level(true))
@@ -91,32 +110,71 @@ func _ready() -> void:
 	Game.toast.connect(show_toast)
 	Game.settings_changed.connect(_on_settings_changed)
 	Game.upgrades_changed.connect(_refresh_buttons)
+	Game.streak_changed.connect(_on_streak)
 	_refresh_level(false)
 	_refresh_money_text()
 	_refresh_quest()
 	_refresh_buttons()
+	root.resized.connect(layout)
+	layout()
 
 
-func _safe_top() -> float:
-	var safe := DisplayServer.get_display_safe_area()
-	var screen := DisplayServer.screen_get_size()
-	if screen.y <= 0 or safe.size.y <= 0:
-		return 0.0
-	var vp := root.get_viewport_rect().size
-	return maxf(0.0, float(safe.position.y) * vp.y / float(screen.y))
+func _full_layer() -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(c)
+	return c
+
+
+## Places everything for the current screen size, safe area and playing hand.
+func layout() -> void:
+	var vs := root.get_viewport_rect().size
+	_insets = UI.safe_insets(vs)
+	_awning.position = Vector2.ZERO
+	_awning.size = Vector2(vs.x, _insets.x + 78.0)
+	_awning.queue_redraw()
+	_top = _insets.x + 40.0
+	_level_box.position = Vector2(20, _top)
+	_money_pill.position = Vector2(vs.x - MARGIN - _money_pill.size.x, _top + 26)
+	_ticket.position = Vector2(MARGIN, _top + 178)
+	var left := Game.left_handed()
+	var bottom := vs.y - _insets.y - 34.0
+	var dock_x := MARGIN if left else vs.x - MARGIN - DOCK_W
+	var y := bottom
+	for c in _dock:
+		c.size = Vector2(DOCK_W, c.custom_minimum_size.y)
+		y -= c.size.y
+		c.position = Vector2(dock_x, y)
+		y -= 14.0
+	var room := vs.x - MARGIN * 2.0 - DOCK_W - 20.0
+	_quest_card.custom_minimum_size = Vector2(minf(room, QUEST_MAX_W), QUEST_H)
+	_quest_card.reset_size()
+	_refresh_quest()
+	_place_quest()
+	_place_toasts()
+
+
+## Lowest y the thumb area starts at (used by tests and by things that must stay clear of it).
+func dock_top() -> float:
+	return _dock[-1].position.y
+
+
+func _bottom_edge() -> float:
+	return root.get_viewport_rect().size.y - _insets.y - 34.0
 
 
 ## Hides or shows the whole HUD (title screen).
 func set_visible_animated(on: bool) -> void:
 	var tw: Tween = create_tween() if on else null
-	for c in [_money_pill, _quest_card, _level_star.get_parent(), _upgrades_btn.get_parent(), _boost_btn.get_parent(), _settings_btn]:
+	var parts: Array = [_awning, _level_box, _money_pill, _quest_card, _chips]
+	parts.append_array(_dock)
+	for c in parts:
 		var ctrl: Control = c
+		ctrl.visible = on
 		if on:
-			ctrl.visible = true
 			ctrl.modulate.a = 0.0
 			tw.parallel().tween_property(ctrl, "modulate:a", 1.0, 0.35)
-		else:
-			ctrl.visible = false
 	joystick.set_enabled(on)
 
 
@@ -124,25 +182,23 @@ func set_visible_animated(on: bool) -> void:
 
 func _build_level() -> void:
 	var box := Control.new()
-	box.position = Vector2(22, _top - 8)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(box)
-	var bar_bg := PanelContainer.new()
-	box.add_child(bar_bg)
+	_level_box = box
 	_xp_bar = UI.Bar.new()
-	_xp_bar.position = Vector2(118, 50)
-	_xp_bar.size = Vector2(290, 54)
+	_xp_bar.position = Vector2(112, 52)
+	_xp_bar.size = Vector2(270, 54)
 	_xp_bar.fill_color = Color("7be05f")
+	_xp_bar.back_color = Color(0.17, 0.11, 0.09, 0.62)
 	box.add_child(_xp_bar)
-	bar_bg.queue_free()
 	_xp_label = UI.label("", 32, Color.WHITE, 10, 800)
-	_xp_label.position = Vector2(150, 50)
-	_xp_label.size = Vector2(258, 54)
+	_xp_label.position = Vector2(142, 52)
+	_xp_label.size = Vector2(240, 54)
 	_xp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_xp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	box.add_child(_xp_label)
 	_level_star = UI.icon("star", 156, 220)
-	_level_star.position = Vector2(0, 0)
+	_level_star.size = Vector2(156, 156)
 	_level_star.pivot_offset = Vector2(78, 78)
 	box.add_child(_level_star)
 	_level_label = UI.label("1", 60, Color.WHITE, 16, 800)
@@ -188,8 +244,6 @@ func _build_money() -> void:
 	st.set_border_width_all(4)
 	_money_pill.add_theme_stylebox_override("panel", st)
 	_money_pill.custom_minimum_size = Vector2(330, 96)
-	_money_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_money_pill.position = Vector2(root.get_viewport_rect().size.x - 26 - 360, _top + 22)
 	_money_pill.size = Vector2(360, 96)
 	_money_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_money_pill)
@@ -197,34 +251,40 @@ func _build_money() -> void:
 	_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_money_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_money_pill.add_child(_money_label)
+	# The icon must not be laid out by the container, so it hangs on a plain holder.
 	_money_icon = UI.icon("coin", 124, 192)
-	_money_icon.position = Vector2(-36, -14)
-	_money_pill.add_child(_money_icon)
-	_money_icon.top_level = false
-	# The icon must not be laid out by the container: keep it as a free child.
-	_money_pill.remove_child(_money_icon)
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_money_pill.add_child(holder)
 	_money_pill.move_child(holder, 0)
 	holder.add_child(_money_icon)
 	_money_icon.position = Vector2(-128, -14)
-	_boost_chip = PanelContainer.new()
-	var bst := UI.box(Color("a978ff"), 34, Color("7343cc"), 7)
-	bst.content_margin_left = 18
-	bst.content_margin_right = 24
-	bst.content_margin_top = 2
-	bst.content_margin_bottom = 6
-	_boost_chip.add_theme_stylebox_override("panel", bst)
-	_boost_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
-	h.add_child(UI.icon("bolt", 52, 80))
-	_boost_chip_label = UI.label("", 38, Color.WHITE, 10, 800)
-	h.add_child(_boost_chip_label)
-	_boost_chip.add_child(h)
+
+
+## Running bonuses under the money: the happy streak's tip and the income boost.
+func _build_chips() -> void:
+	_chips = HBoxContainer.new()
+	_chips.add_theme_constant_override("separation", 12)
+	_chips.alignment = BoxContainer.ALIGNMENT_END
+	_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_chips)
+	var st := UI.chip("heart", Color("ff7d95"), Color("d14763"))
+	_streak_chip = st[0]
+	_streak_chip_label = st[1]
+	_chips.add_child(_streak_chip)
+	var bo := UI.chip("bolt", Color("a978ff"), Color("7343cc"))
+	_boost_chip = bo[0]
+	_boost_chip_label = bo[1]
+	_chips.add_child(_boost_chip)
+	_streak_chip.visible = false
 	_boost_chip.visible = false
-	root.add_child(_boost_chip)
+
+
+func _on_streak(value: int, _broke: bool) -> void:
+	_streak_chip.visible = value >= 2
+	if value >= 2:
+		_streak_chip_label.text = tr("PERCENT") % roundi(Game.streak_bonus() * 100.0)
+		UI.pop(_streak_chip, 1.2, 0.3)
 
 
 func _on_money_changed(_value: int, delta: int) -> void:
@@ -262,12 +322,12 @@ func bump_money() -> void:
 
 func _build_quest() -> void:
 	_quest_card = PanelContainer.new()
-	_quest_card.custom_minimum_size = Vector2(700, 0)
 	_quest_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	_quest_card.gui_input.connect(_on_quest_input)
 	root.add_child(_quest_card)
+	joystick.relay(_quest_card, _on_quest_tapped)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 18)
+	h.add_theme_constant_override("separation", 16)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_quest_card.add_child(h)
 	var ic_bg := PanelContainer.new()
 	ic_bg.add_theme_stylebox_override("panel", UI.box(Color("fff0c2"), 50, Color("f0cf7a"), 6))
@@ -279,55 +339,58 @@ func _build_quest() -> void:
 	h.add_child(ic_bg)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 4)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_quest_text = UI.text("", 36, UI.TEXT, 800)
-	_quest_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_quest_text.custom_minimum_size = Vector2(380, 0)
+	_quest_text.clip_text = true  # sized to fit in _refresh_quest
 	v.add_child(_quest_text)
-	var bar_row := Control.new()
-	bar_row.custom_minimum_size = Vector2(0, 38)
-	bar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quest_sub = UI.text("QUEST_CLAIM", 32, Color.WHITE, 700)
+	v.add_child(_quest_sub)
+	_quest_bar_row = Control.new()
+	_quest_bar_row.custom_minimum_size = Vector2(0, 36)
+	_quest_bar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_quest_bar = UI.Bar.new()
 	_quest_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_quest_bar.fill_color = Color("ffb938")
 	_quest_bar.back_color = Color("eadfcb")
-	bar_row.add_child(_quest_bar)
+	_quest_bar_row.add_child(_quest_bar)
 	_quest_count = UI.label("", 28, Color.WHITE, 9, 800)
 	_quest_count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_quest_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_quest_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	bar_row.add_child(_quest_count)
-	v.add_child(bar_row)
+	_quest_bar_row.add_child(_quest_count)
+	v.add_child(_quest_bar_row)
 	h.add_child(v)
-	_quest_reward = HBoxContainer.new()
-	_quest_reward.add_theme_constant_override("separation", 2)
+	_quest_reward = PanelContainer.new()
+	_quest_reward.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_quest_reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_quest_reward.add_child(UI.icon("coin", 58, 96))
-	_quest_reward_label = UI.label("", 40, Color("ffc22e"), 12, 800)
-	_quest_reward.add_child(_quest_reward_label)
+	_quest_reward.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 2)
+	rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rh.add_child(UI.icon("coin", 54, 96))
+	_quest_reward_label = UI.label("", 40, UI.GOLD, 12, 800)
+	rh.add_child(_quest_reward_label)
+	_quest_reward.add_child(rh)
 	h.add_child(_quest_reward)
 	_quest_card.resized.connect(_place_quest)
-	_place_quest()
 
 
+## Bottom of the screen, next to the button column.
 func _place_quest() -> void:
 	var w := root.get_viewport_rect().size.x
-	_quest_card.position = Vector2((w - _quest_card.size.x) * 0.5, _top + 196)
+	var x := MARGIN + DOCK_W + 20.0 if Game.left_handed() else w - MARGIN - DOCK_W - 20.0 - _quest_card.size.x
+	_quest_card.position = Vector2(x, _bottom_edge() - _quest_card.size.y)
 	_quest_card.pivot_offset = _quest_card.size * 0.5
 
 
 func _quest_style(done: bool) -> StyleBoxFlat:
-	var st: StyleBoxFlat
-	if done:
-		st = UI.box(Color("5fd453"), 40, Color("37a02f"), 11)
-	else:
-		st = UI.box(UI.PAPER, 40, Color("e2cfa8"), 11)
+	var st := UI.box(Color("5fd453"), 40, Color("37a02f"), 11) if done else UI.box(UI.PAPER, 40, Color("e2cfa8"), 11)
 	st.content_margin_left = 18
-	st.content_margin_right = 26
-	st.content_margin_top = 14
-	st.content_margin_bottom = 16
+	st.content_margin_right = 24
+	st.content_margin_top = 10
+	st.content_margin_bottom = 18
 	st.shadow_color = Color(0, 0, 0, 0.22)
 	st.shadow_size = 12
 	st.shadow_offset = Vector2(0, 6)
@@ -343,7 +406,7 @@ func quest_text_for(q: Dictionary) -> String:
 	match key:
 		"Q_SELL", "Q_HARVEST":
 			return tr(key) % [goal, tr("PL_" + p.to_upper())]
-		"Q_SERVE", "Q_EARN":
+		"Q_SERVE", "Q_EARN", "Q_ORDER":
 			return tr(key) % goal
 	return tr(key)
 
@@ -363,6 +426,8 @@ func quest_icon_for(q: Dictionary) -> Texture2D:
 			return Icons.tex("arrow_up", 128)
 		"vip":
 			return Icons.tex("crown", 128)
+		"order":
+			return Icons.item_tex("scooter")
 		"unlock":
 			return Icons.tex("lock", 128)
 	return Icons.tex("star", 128)
@@ -387,19 +452,22 @@ func _refresh_quest() -> void:
 		_quest_text.text = quest_text_for(q)
 		_quest_text.add_theme_color_override("font_color", UI.TEXT)
 		_quest_text.add_theme_constant_override("outline_size", 0)
-	# Long (mostly Turkish) texts shrink a little to stay on one line before they wrap.
-	_quest_text.add_theme_font_size_override("font_size", _fit_font_size(_quest_text.text, 36, QUEST_TEXT_W, 800))
+	_quest_sub.visible = done
+	_quest_bar_row.visible = not done
 	var goal := maxi(1, int(q["goal"]))
 	var prog := int(q["progress"])
 	_quest_count.text = "%s/%s" % [UI.short_number(prog), UI.short_number(goal)]
 	var tw := _quest_bar.create_tween()
 	tw.tween_property(_quest_bar, "ratio", float(prog) / goal, 0.25)
-	_quest_bar.fill_color = Color("ffffff") if done else Color("ffb938")
-	_quest_bar.back_color = Color(0, 0, 0, 0.2) if done else Color("eadfcb")
 	var reward := int(q.get("reward", 0))
 	_quest_reward.visible = reward > 0
 	_quest_reward_label.text = "+" + UI.short_number(reward)
-	_quest_card.visible = true
+	# Long (mostly Turkish) texts shrink to stay on one line.
+	var room := _quest_card.custom_minimum_size.x - QUEST_FIXED_W
+	if reward > 0:
+		room -= _quest_reward.get_combined_minimum_size().x
+	_quest_text.add_theme_font_size_override("font_size", _fit_font_size(_quest_text.text, 40, room, 800))
+	_quest_card.visible = main == null or main.playing
 	if done and not was_done:
 		UI.pop(_quest_card, 1.1, 0.35)
 		Sfx.play("sparkle", 1.2, -4.0)
@@ -407,57 +475,58 @@ func _refresh_quest() -> void:
 		UI.pop(_quest_count, 1.25, 0.2)
 
 
-## Slides the old card out and the new one in.
+## Slides the new card in from below, where the thumb just tapped the old one.
 func quest_swap_anim() -> void:
-	var w := root.get_viewport_rect().size.x
-	var y := _quest_card.position.y
-	_quest_card.position.x = w + 20.0
+	var y := _bottom_edge() - _quest_card.size.y
+	_quest_card.position.y = root.get_viewport_rect().size.y + 20.0
 	var tw := _quest_card.create_tween()
-	tw.tween_property(_quest_card, "position:x", (w - _quest_card.size.x) * 0.5, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_quest_card.position.y = y
+	tw.tween_property(_quest_card, "position:y", y, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(_place_quest)
 
 
 func quest_card_center() -> Vector2:
 	return _quest_card.get_global_rect().get_center()
 
 
-func _on_quest_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		if Game.quest_complete():
-			quest_claim_requested.emit()
-		else:
-			UI.pop(_quest_card, 1.04, 0.2)
+func _on_quest_tapped() -> void:
+	if Game.quest_complete():
+		quest_claim_requested.emit()
+	else:
+		UI.pop(_quest_card, 1.04, 0.2)
+		quest_go_requested.emit()
 
 
-# ---------------------------------------------------------------- side buttons
+# ---------------------------------------------------------------- button column
 
-func _side_button(icon_name: String, color_name: String, label_key: String, y: float) -> Array:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", -6)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
+func _dock_button(icon_name: String, color_name: String, diameter: int, label_key: String) -> Button:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(DOCK_W, diameter + (30 if label_key != "" else 0))
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var b := UI.round_button(icon_name, color_name, 136)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(b)
-	var l := UI.label(label_key, 30, Color.WHITE, 10, 800)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(l)
-	_side_labels.append(l)
-	_fit_side_label(l)
-	box.position = Vector2(root.get_viewport_rect().size.x - 22 - 156, y)
-	box.size = Vector2(156, 190)
 	root.add_child(box)
-	return [b, l]
+	var b := UI.round_button(icon_name, color_name, diameter)
+	b.position = Vector2((DOCK_W - diameter) * 0.5, 0)
+	b.size = Vector2(diameter, diameter)
+	box.add_child(b)
+	joystick.relay(b)
+	if label_key != "":
+		var l := UI.label(label_key, 30, Color.WHITE, 11, 800)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.size = Vector2(DOCK_LABEL_W, 40)
+		l.position = Vector2((DOCK_W - DOCK_LABEL_W) * 0.5, diameter - 12)
+		box.add_child(l)
+		_dock_labels.append(l)
+		_fit_dock_label(l)
+	_dock.append(box)
+	return b
 
 
-## Shrinks a side button caption so it never runs off the right edge of the screen.
-func _fit_side_label(l: Label) -> void:
-	l.add_theme_font_size_override("font_size", _fit_font_size(tr(l.text), 30, SIDE_LABEL_W, 800))
+## Shrinks a button caption so it never runs off the edge of the screen.
+func _fit_dock_label(l: Label) -> void:
+	l.add_theme_font_size_override("font_size", _fit_font_size(tr(l.text), 30, DOCK_LABEL_W, 800))
 
 
-func _build_side_buttons() -> void:
-	var up := _side_button("arrow_up", "orange", "UPGRADES_BTN", _top + 420)
-	_upgrades_btn = up[0]
+func _build_dock() -> void:
+	_upgrades_btn = _dock_button("arrow_up", "orange", 152, "UPGRADES_BTN")
 	_upgrades_btn.pressed.connect(open_upgrades)
 	_upgrades_dot = PanelContainer.new()
 	var dst := UI.box(Color("ff4d4d"), 24)
@@ -471,23 +540,19 @@ func _build_side_buttons() -> void:
 	ex.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_upgrades_dot.add_child(ex)
 	_upgrades_btn.add_child(_upgrades_dot)
-	_upgrades_dot.position = Vector2(92, -6)
-	var bo := _side_button("bolt", "purple", "BOOST", _top + 640)
-	_boost_btn = bo[0]
-	_boost_label = bo[1]
+	_upgrades_dot.position = Vector2(106, -4)
+	_boost_btn = _dock_button("bolt", "purple", 132, "BOOST")
+	_boost_label = _dock_labels[-1]
 	_boost_btn.pressed.connect(_on_boost_pressed)
 	_boost_cd = CooldownPie.new()
 	_boost_cd.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_boost_btn.add_child(_boost_cd)
-	_settings_btn = UI.round_button("gear", "white", 96)
-	_settings_btn.position = Vector2(46, _top + 168)
-	_settings_btn.size = Vector2(96, 96)
+	_settings_btn = _dock_button("gear", "white", 104, "")
 	_settings_btn.pressed.connect(open_settings)
-	root.add_child(_settings_btn)
 
 
 func _refresh_buttons() -> void:
-	var show := Game.any_upgrade_affordable()
+	var show := Game.any_upgrade_affordable() or Game.can_open_branch()
 	if show and not _upgrades_dot.visible:
 		_upgrades_dot.visible = true
 		_upgrades_dot.pivot_offset = _upgrades_dot.size * 0.5
@@ -502,19 +567,25 @@ func _on_boost_pressed() -> void:
 	if not Game.boost_ready():
 		show_toast(tr("READY_IN") % UI.time_text(Game.boost_ready_at - Game.now()), "clock")
 		return
+	# The first time a card explains the boost; after that one tap is enough.
+	if int(Game.stats.get("boosts", 0)) > 0:
+		_start_boost()
+		return
 	var p := Panels.InfoPanel.new()
 	p.title_key = "BOOST_TITLE"
 	p.title_color = Color("c9a6ff")
 	p.hero_icon = "bolt"
 	p.lines = [tr("BOOST_DESC")]
 	p.closable = true
-	p.buttons = [["ACTIVATE", "purple", "play", func(_b):
-		if Game.activate_boost():
-			Sfx.play("levelup", 1.3, -3.0)
-			if main:
-				main.on_boost_started()
-	]]
+	p.buttons = [["ACTIVATE", "purple", "play", func(_b): _start_boost()]]
 	open_panel(p)
+
+
+func _start_boost() -> void:
+	if Game.activate_boost():
+		Sfx.play("levelup", 1.3, -3.0)
+		if main:
+			main.on_boost_started()
 
 
 # ---------------------------------------------------------------- toasts, hints and pointer
@@ -524,12 +595,19 @@ func _build_toasts() -> void:
 	_toasts.add_theme_constant_override("separation", 12)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_toasts.position = Vector2(170, _top + 360)
-	_toasts.size = Vector2(root.get_viewport_rect().size.x - 340, 400)
 	root.add_child(_toasts)
 
 
+## Below the top bar; next to the order slip while there is one.
+func _place_toasts() -> void:
+	var w := root.get_viewport_rect().size.x
+	var x := MARGIN + OrderTicket.WIDTH + 14.0 if _ticket.visible else MARGIN
+	_toasts.position = Vector2(x, _top + 212)
+	_toasts.size = Vector2(w - x - MARGIN, 400)
+
+
 func show_toast(text: String, icon_name: String = "") -> void:
+	_place_toasts()
 	var pill := PanelContainer.new()
 	var st := UI.box(Color(0.17, 0.11, 0.09, 0.78), 40)
 	st.content_margin_left = 24
@@ -543,7 +621,7 @@ func show_toast(text: String, icon_name: String = "") -> void:
 	h.add_theme_constant_override("separation", 12)
 	if icon_name != "":
 		h.add_child(UI.icon(icon_name, 56, 96))
-	var l := UI.label(text, 36, Color.WHITE, 10, 700)
+	var l := UI.label(text, _fit_font_size(text, 36, _toasts.size.x - 150.0, 700), Color.WHITE, 10, 700)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	h.add_child(l)
 	pill.add_child(h)
@@ -561,14 +639,25 @@ func show_toast(text: String, icon_name: String = "") -> void:
 	tw.tween_callback(pill.queue_free)
 
 
-## Big centered announcement (rush hour, boosts, new features) with an optional smaller subtitle.
-func banner(text: String, color_name: String = "orange", subtitle: String = "") -> void:
-	var c: Array = UI.COLORS[color_name]
+## Big centered announcement (level up, rush hour, boosts) with an optional subtitle and icon.
+## `badge` is drawn on the icon, e.g. the new level on a star. Announcements wait for each other.
+func banner(text: String, color_name: String = "orange", subtitle: String = "", icon_name: String = "", badge: String = "") -> void:
+	_banners.append([text, color_name, subtitle, icon_name, badge])
+	if not _banner_busy:
+		_next_banner()
+
+
+func _next_banner() -> void:
+	_banner_busy = not _banners.is_empty()
+	if not _banner_busy:
+		return
+	var b: Array = _banners.pop_front()
+	var c: Array = UI.COLORS[b[1]]
 	var vs := root.get_viewport_rect().size
-	var inner := vs.x - 140.0 - 112.0
+	var inner := vs.x - 140.0 - 112.0 - (160.0 if b[3] != "" else 0.0)
 	var p := PanelContainer.new()
 	var st := UI.box(c[0], 34, c[1], 12)
-	st.content_margin_left = 56
+	st.content_margin_left = 56 if b[3] == "" else 24
 	st.content_margin_right = 56
 	st.content_margin_top = 10
 	st.content_margin_bottom = 24
@@ -576,20 +665,36 @@ func banner(text: String, color_name: String = "orange", subtitle: String = "") 
 	st.shadow_size = 18
 	p.add_theme_stylebox_override("panel", st)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(row)
+	if b[3] != "":
+		var ic := UI.icon(b[3], 144, 220)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(ic)
+		if b[4] != "":
+			var num := UI.label(b[4], 58, Color.WHITE, 16, 800)
+			num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			num.size = Vector2(144, 144)
+			num.position = Vector2(0, 8)
+			ic.add_child(num)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", -8)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(col)
-	var l := UI.label(text, _fit_font_size(tr(text), 86, inner, 800), Color.WHITE, 20, 800)
+	row.add_child(col)
+	var l := UI.label(b[0], _fit_font_size(tr(b[0]), 86, inner, 800), Color.WHITE, 20, 800)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(l)
-	if subtitle != "":
-		var sub := UI.label(subtitle, _fit_font_size(tr(subtitle), 44, inner, 700), Color.WHITE, 14, 700)
+	if b[2] != "":
+		var sub := UI.label(b[2], _fit_font_size(tr(b[2]), 44, inner, 700), Color.WHITE, 14, 700)
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(sub)
 	fx_layer.add_child(p)
-	await get_tree().process_frame
-	p.position = Vector2((vs.x - p.size.x) * 0.5, vs.y * 0.34)
+	p.reset_size()
+	p.position = Vector2((vs.x - p.size.x) * 0.5, vs.y * 0.27)
 	p.pivot_offset = p.size * 0.5
 	p.rotation = -0.04
 	p.scale = Vector2(0.2, 0.2)
@@ -597,15 +702,27 @@ func banner(text: String, color_name: String = "orange", subtitle: String = "") 
 	tw.tween_property(p, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.8)
 	tw.tween_property(p, "scale", Vector2(1.1, 0.0), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.tween_callback(p.queue_free)
+	tw.tween_callback(func():
+		p.queue_free()
+		_next_banner()
+	)
+
+
+## Celebrates a level without stopping the game: nobody has to let go of the joystick.
+func show_level_up(level: int, reward: int, news: String) -> void:
+	var sub := news if news != "" else tr("LEVEL_N") % level
+	banner("LEVEL_UP", "blue", sub, "star", str(level))
+	pop_level()
+	var vs := root.get_viewport_rect().size
+	fly_coins(Vector2(vs.x * 0.5, vs.y * 0.32), clampi(reward / 12, 6, 12))
 
 
 ## Largest font size (stepping down from `size`) at which `text` fits in `max_w` pixels.
 func _fit_font_size(text: String, size: int, max_w: float, weight: int) -> int:
 	var f: Font = UI.font(weight)
 	var s := size
-	while s > 28 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x > max_w:
-		s -= 4
+	while s > 26 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x > max_w:
+		s -= 2
 	return s
 
 
@@ -615,7 +732,7 @@ func show_move_hint() -> void:
 	_hint = Control.new()
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var vs := root.get_viewport_rect().size
-	_hint.position = Vector2(vs.x * 0.5, vs.y * 0.74)
+	_hint.position = Vector2(vs.x * 0.5, vs.y * 0.66)
 	root.add_child(_hint)
 	root.move_child(_hint, fx_layer.get_index())
 	var hand := UI.icon("hand", 150, 192)
@@ -623,9 +740,14 @@ func show_move_hint() -> void:
 	_hint.add_child(hand)
 	var l := UI.label("HINT_MOVE", 44, Color.WHITE, 14, 800)
 	l.size = Vector2(900, 70)
-	l.position = Vector2(-450, 130)
+	l.position = Vector2(-450, 124)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_child(l)
+	var l2 := UI.label("HINT_TAP", 36, Color.WHITE, 12, 700)
+	l2.size = Vector2(900, 60)
+	l2.position = Vector2(-450, 182)
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_child(l2)
 	var tw := hand.create_tween().set_loops()
 	tw.tween_property(hand, "position", Vector2(-75 + 110, -40), 0.6).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(hand, "position", Vector2(-75 - 110, -40), 1.2).set_trans(Tween.TRANS_SINE)
@@ -646,29 +768,24 @@ func _build_pointer() -> void:
 	_pointer.pivot_offset = Vector2(55, 55)
 	_pointer.visible = false
 	root.add_child(_pointer)
-	_pointer_icon = TextureRect.new()
-	_pointer_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_pointer_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_pointer_icon.size = Vector2(84, 84)
-	_pointer_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pointer_icon.visible = false
-	root.add_child(_pointer_icon)
 
 
-## Shows an arrow at the screen edge when the guide target is off-screen.
-func update_pointer(cam: Camera3D, target, icon: Texture2D) -> void:
+## Shows an arrow at the edge of the free screen area when the guide target is outside of it.
+func update_pointer(cam: Camera3D, target) -> void:
 	if target == null or cam == null or _panel_open:
 		_pointer.visible = false
-		_pointer_icon.visible = false
 		return
 	var vs := root.get_viewport_rect().size
 	var sp := cam.unproject_position(target)
 	var margin := 90.0
-	var r := Rect2(Vector2(margin, _top + 360), vs - Vector2(margin * 2, _top + 360 + 260))
+	var r := Rect2(margin, _top + 200, vs.x - margin * 2, _bottom_edge() - QUEST_H - 80.0 - (_top + 200))
 	if r.has_point(sp):
 		_pointer.visible = false
-		_pointer_icon.visible = false
 		return
+	# Keep clear of the button column as well.
+	r.size.x -= DOCK_W
+	if Game.left_handed():
+		r.position.x += DOCK_W
 	var c := r.get_center()
 	var d := sp - c
 	var t := 1.0
@@ -682,9 +799,6 @@ func update_pointer(cam: Camera3D, target, icon: Texture2D) -> void:
 	_pointer.visible = true
 	_pointer.position = edge - Vector2(55, 55) + dir * bounce
 	_pointer.rotation = d.angle()
-	_pointer_icon.visible = icon != null
-	_pointer_icon.texture = icon
-	_pointer_icon.position = edge - dir * 100.0 - Vector2(42, 42)
 
 
 # ---------------------------------------------------------------- coin flights
@@ -755,8 +869,19 @@ func open_settings() -> void:
 
 func _on_settings_changed() -> void:
 	_refresh_quest()
-	for l in _side_labels:
-		_fit_side_label(l)
+	for l in _dock_labels:
+		_fit_dock_label(l)
+	layout()
+
+
+## Closes the open panel, if it may be closed. Returns whether a panel was open.
+func close_top_panel() -> bool:
+	for c in modal_layer.get_children():
+		if c.has_method("close") and not c.is_queued_for_deletion():
+			if c.closable:
+				c.close()
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- per frame
@@ -772,11 +897,12 @@ func _process(delta: float) -> void:
 		_shown_money = target
 		_refresh_money_text()
 	var vs := root.get_viewport_rect().size
-	_money_pill.position.x = vs.x - 26.0 - _money_pill.size.x
-	_boost_chip.visible = Game.boost_active() and _money_pill.visible
+	_money_pill.position.x = vs.x - MARGIN - _money_pill.size.x
+	_boost_chip.visible = Game.boost_active()
 	if _boost_chip.visible:
 		_boost_chip_label.text = "2x  " + UI.time_text(Game.boost_until - Game.now())
-		_boost_chip.position = Vector2(vs.x - 26.0 - _boost_chip.size.x, _money_pill.position.y + _money_pill.size.y + 14)
+	_chips.reset_size()
+	_chips.position = Vector2(vs.x - MARGIN - _chips.size.x, _money_pill.position.y + _money_pill.size.y + 12)
 	# Boost button state.
 	var ready := Game.boost_ready()
 	var cd: CooldownPie = _boost_cd
@@ -804,7 +930,7 @@ func _process(delta: float) -> void:
 	elif _quest_card.scale != Vector2.ONE and _quest_pulse > 0.0:
 		_quest_pulse = 0.0
 		_quest_card.scale = Vector2.ONE
-	if Engine.get_process_frames() % 15 == 0:
+	if Engine.get_process_frames() % 15 == 0 and not _panel_open:
 		_refresh_buttons()
 
 

@@ -163,6 +163,17 @@ static func _svg(name: String) -> String:
 			return _wrap(
 				'<path d="M12 33 L26 47 L53 17" stroke="%s" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' % k
 				+ '<path d="M12 33 L26 47 L53 17" stroke="#ffffff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')
+		"check_green":
+			return _wrap(
+				'<path d="M12 33 L26 47 L53 17" stroke="%s" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' % k
+				+ '<path d="M12 33 L26 47 L53 17" stroke="#5fd453" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')
+		"store":
+			return _wrap(
+				'<rect x="10" y="26" width="44" height="30" rx="3" fill="#fff3dc" stroke="%s" stroke-width="4"/>' % k
+				+ '<rect x="16" y="36" width="12" height="20" fill="#8f5a2e" stroke="%s" stroke-width="3"/>' % k
+				+ '<rect x="34" y="36" width="14" height="11" rx="2" fill="#bfe9ff" stroke="%s" stroke-width="3"/>' % k
+				+ '<path d="M9 10 H55 L59 25 A6.5 6.5 0 0 1 46 25 A6.5 6.5 0 0 1 32.5 25 A6.5 6.5 0 0 1 19 25 A6.5 6.5 0 0 1 5 25 Z" fill="#e8604c" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M22 12 L20 25 M32 12 V25 M42 12 L44 25" stroke="#fff8ec" stroke-width="4"/>')
 		"lock":
 			return _wrap(
 				'<path d="M20 28 V20 Q20 8 32 8 Q44 8 44 20 V28" stroke="%s" stroke-width="12" fill="none"/>' % k

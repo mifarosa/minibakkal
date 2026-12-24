@@ -59,7 +59,7 @@ func _build_bed() -> void:
 	for i in capacity:
 		var holder := Node3D.new()
 		holder.position = PLANT_SPOTS[i % PLANT_SPOTS.size()]
-		holder.rotation.y = randf() * TAU
+		holder.rotation.y = randf_range(-0.7, 0.7)  # the fruit keeps facing the camera
 		add_child(holder)
 		holder.add_child(Models.make(plant_key))
 		plants.append(holder)
@@ -120,7 +120,7 @@ func _attach_fruit(i: int, animate: bool) -> void:
 	var f := Models.item(product)
 	f.set_meta("p", product)
 	if product == "tomato":
-		f.position = Vector3(0.12, 0.34, 0.12)
+		f.position = Vector3(0.2, 0.26, 0.17)
 		f.scale = Vector3.ONE * 0.95
 	else:
 		f.position = Vector3(0.1, 0.62, 0.05)

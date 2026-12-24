@@ -9,6 +9,7 @@ config/features=PackedStringArray("4.3", "Mobile")
 boot_splash/bg_color=Color(0.996, 0.773, 0.18, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
+config/quit_on_go_back=false
 
 [autoload]
 I18n="*res://scripts/autoload/i18n.gd"

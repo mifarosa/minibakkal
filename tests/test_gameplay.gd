@@ -90,6 +90,7 @@ func test_full_shop_paths_and_sales() -> void:
 	var unlock_all := func():
 		Game.quest_index = Content.TUTORIAL.size()
 		Game.level = 6
+		Game.daily_day = Game.today()  # an open panel would pause the shop
 		for s in Content.CHAIN:
 			Game.unlocked[s["id"]] = true
 	check(await _start(unlock_all), "the game scene starts")

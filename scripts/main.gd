@@ -21,6 +21,7 @@ const Register := preload("res://scripts/stations/register.gd")
 const Trash := preload("res://scripts/stations/trash.gd")
 const UnlockPad := preload("res://scripts/stations/unlock_pad.gd")
 const Gift := preload("res://scripts/stations/gift.gd")
+const Courier := preload("res://scripts/stations/courier.gd")
 const HUD := preload("res://scripts/ui/hud.gd")
 const Title := preload("res://scripts/ui/title.gd")
 const Panels := preload("res://scripts/ui/panels.gd")
@@ -29,6 +30,9 @@ const CAM_DIR := Vector3(0.5, 0.7071, 0.5)  # 45 degrees down, looking toward -X
 const CAM_DIST := 40.0
 const CAM_SIZE := 13.5
 const CAM_BOUNDS := Rect2(-14.0, -14.5, 34.0, 19.5)
+const CAM_LIFT := 1.1  # shows the player a bit above the middle, away from the thumb
+const TAP_REACH := 110.0  # how far (UI units) a tap may miss the picture of a station
+const BACK_WINDOW := 2500  # msec in which a second "back" quits the game
 
 var nav: Nav
 var fx: FX
@@ -37,6 +41,7 @@ var player: Player
 var camera: Camera3D
 var hud: HUD
 var register = null
+var courier: Courier
 var stations := {}  # chain id -> station node
 var pads := {}  # chain id -> pad
 var staff: Array = []
@@ -57,11 +62,19 @@ var _arrow: Node3D
 var _arrow_t := 0.0
 var _pending_panels: Array = []
 var _hint_shown := false
+var _blocked := false
+var _blocked_since := 0.0
+var _last_back := -BACK_WINDOW
 var _first_customer := false
 var _title_t := 0.0
 
 
 func _ready() -> void:
+	add_to_group("branch_host")
+	get_tree().paused = false
+	Game.cancel_order()
+	if Game.skip_title_once:
+		skip_title = true
 	_build_environment()
 	nav = Nav.new()
 	nav.setup(Rect2(-30, -20, 64, 32))
@@ -79,6 +92,10 @@ func _ready() -> void:
 		if Game.is_unlocked(s["id"]):
 			_build(s, false)
 	_restore_stocks()
+	courier = Courier.new()
+	courier.setup(self, {"id": "courier"})
+	courier.position = Content.COURIER_POS
+	add_child(courier)
 	_refresh_pads(false)
 	player = Player.new()
 	player.main = self
@@ -95,6 +112,9 @@ func _ready() -> void:
 	hud.main = self
 	add_child(hud)
 	hud.quest_claim_requested.connect(claim_quest)
+	hud.quest_go_requested.connect(_walk_to_quest)
+	hud.order_go_requested.connect(func(): _send_player(courier.access_point()))
+	hud.joystick.tapped.connect(_on_world_tapped)
 	Game.leveled_up.connect(_on_level_up)
 	Sfx.start_music()
 	if skip_title:
@@ -111,9 +131,17 @@ func _ready() -> void:
 
 func _build_environment() -> void:
 	var we := WorldEnvironment.new()
+	we.environment = make_environment(Color("9be0f7"))
+	add_child(we)
+	_sun = make_sun()
+	add_child(_sun)
+
+
+## Ambient light and color grading. Shared with tools/gallery.gd so models are judged in game light.
+static func make_environment(background: Color) -> Environment:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("9be0f7")
+	e.background_color = background
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(1.0, 0.97, 0.93)
 	e.ambient_light_energy = 0.5
@@ -121,19 +149,25 @@ func _build_environment() -> void:
 	e.adjustment_enabled = true
 	e.adjustment_saturation = 1.04
 	e.adjustment_contrast = 1.02
-	we.environment = e
-	add_child(we)
-	_sun = DirectionalLight3D.new()
-	_sun.light_color = Color(1.0, 0.97, 0.9)
-	_sun.light_energy = 0.46
-	_sun.shadow_enabled = true
-	_sun.shadow_bias = 0.04
-	_sun.shadow_normal_bias = 1.2
-	_sun.shadow_opacity = 0.9
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	_sun.directional_shadow_max_distance = 70.0
-	_sun.transform = Transform3D.IDENTITY.looking_at(Vector3(-0.15, -0.85, -0.5), Vector3.UP)
-	add_child(_sun)
+	return e
+
+
+static func make_sun() -> DirectionalLight3D:
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.97, 0.9)
+	sun.light_energy = 0.46
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_opacity = 0.9
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 70.0
+	sun.transform = Transform3D.IDENTITY.looking_at(Vector3(-0.15, -0.85, -0.5), Vector3.UP)
+	return sun
+
+
+func _exit_tree() -> void:
+	get_tree().paused = false
 
 
 func _build_camera() -> void:
@@ -148,7 +182,7 @@ func _build_camera() -> void:
 
 
 func _bake_icons() -> void:
-	var keys := ["cash", "gift", "basket"]
+	var keys := ["cash", "gift", "basket", "scooter"]
 	for p in Content.PRODUCTS:
 		keys.append(p)
 		keys.append("shelf:" + p)
@@ -168,6 +202,9 @@ func _start_playing() -> void:
 		var tw := camera.create_tween()
 		tw.tween_property(camera, "size", CAM_SIZE, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	hud.set_visible_animated(true)
+	if Game.skip_title_once:
+		Game.skip_title_once = false
+		_welcome_to_branch()
 	if Game.offline_earned > 0:
 		_show_welcome_back()
 	_check_daily()
@@ -327,7 +364,7 @@ func _spawn_logic(delta: float) -> void:
 		return
 	var tutorial := Game.quest_index < Content.TUTORIAL.size()
 	var rush := Game.now() < _rush_until
-	var max_c := 2 if tutorial else clampi(2 + shelf_list.size() + Game.level / 3, 3, 14)
+	var max_c := 2 if tutorial else clampi(2 + shelf_list.size() + Game.stage() / 3, 3, 14)
 	if rush:
 		max_c += 4
 	var interval := clampf(9.0 - 0.7 * shelf_list.size(), 3.2, 9.0) * Game.spawn_interval_mult()
@@ -351,7 +388,8 @@ func _spawn_customer(tutorial: bool) -> void:
 	if list.is_empty():
 		return
 	var c := Customer.new()
-	c.setup(self, list, vip, randf() < 0.5)
+	# In the tutorial the player has nothing else to do yet: do not let them wait.
+	c.setup(self, list, vip, randf() < 0.5, tutorial)
 	add_child(c)
 	customers.append(c)
 	_first_customer = true
@@ -373,8 +411,9 @@ func _shopping_list(vip: bool) -> Array:
 		types = 3
 	if vip:
 		types = mini(products.size(), types + 1)
-	var max_each := clampi(2 + Game.level / 4, 2, 4)
-	var budget := clampi(2 + Game.level / 2, 2, 9) * (2 if vip else 1)
+	var size := Game.stage()
+	var max_each := clampi(2 + size / 4, 2, 4)
+	var budget := clampi(2 + size / 2, 2, 9) * (2 if vip else 1)
 	var list := []
 	var pool := products.duplicate()
 	for i in types:
@@ -418,7 +457,7 @@ func _events(delta: float) -> void:
 		if _rush_t <= 0.0:
 			_rush_t = randf_range(220.0, 300.0)
 			_rush_until = Game.now() + 30.0
-			hud.banner("RUSH_HOUR", "orange", "RUSH_HOUR_SUB")
+			hud.banner("RUSH_HOUR", "orange", "RUSH_HOUR_SUB", "megaphone")
 			Sfx.play("levelup", 0.8, -4.0)
 
 
@@ -437,14 +476,14 @@ func _drop_gift() -> void:
 	var g := Gift.new()
 	g.main = self
 	g.kind = "speed" if randf() < 0.3 else "cash"
-	g.amount = 25 + Game.level * 15 + roundi(Game.idle_rate_per_second() * 40.0)
+	g.amount = roundi((25 + Game.stage() * 15) * Game.branch_income_mult()) + roundi(Game.idle_rate_per_second() * 40.0)
 	g.position = pos
 	add_child(g)
 
 
 func on_boost_started() -> void:
 	fx.sparkle(player.global_position + Vector3(0, 1.5, 0), 18, 1.0)
-	hud.banner(tr("BOOST_ACTIVE"), "purple")
+	hud.banner(tr("BOOST_ACTIVE"), "purple", "", "bolt")
 
 
 # ---------------------------------------------------------------- quests and levels
@@ -464,30 +503,64 @@ func claim_quest() -> void:
 
 
 func _on_level_up(level: int, reward: int) -> void:
-	var p := Panels.InfoPanel.new()
-	p.title_key = "LEVEL_UP"
-	p.hero_icon = "star"
-	p.hero_text = str(level)
-	p.reward = reward
-	p.confetti = true
-	var lines := [tr("LEVEL_N") % level]
+	var news := ""
 	match level:
 		2:
-			lines.append(tr("FEATURE_GIFTS"))
+			news = tr("FEATURE_GIFTS")
 		3:
-			lines.append(tr("FEATURE_VIP"))
+			news = tr("FEATURE_VIP")
 		4:
-			lines.append(tr("FEATURE_RUSH"))
-	p.lines = lines
-	p.buttons = [["CONTINUE", "green", "", func(b: Button):
-		hud.fly_coins(b.get_global_rect().get_center(), 10)
-	]]
+			news = tr("FEATURE_RUSH")
 	Sfx.play("levelup", 1.0, 0.0)
-	hud.pop_level()
-	_queue_panel(p)
+	Game.vibrate(40)
+	hud.show_level_up(level, reward, news)
+	if player:
+		fx.confetti(player.global_position + Vector3(0, 2.2, 0), 40, 6.0)
+		player.person.hop()
 
+
+# ---------------------------------------------------------------- new branch
+
+## Asked from the upgrades sheet once the whole shop is built.
+func ask_new_branch() -> void:
+	var next := Content.branch_theme(Game.branch + 1)
+	var p := Panels.InfoPanel.new()
+	p.title_key = tr("BRANCH_WELCOME") % tr(next["name"])
+	p.hero_icon = "store"
+	p.closable = true
+	var perks := [tr("BRANCH_PERK_INCOME") % str(Content.BRANCH_INCOME)]
+	if Game.branch < Content.BRANCH_PERK_MAX:
+		perks.append(tr("BRANCH_PERK_BASKET"))
+		perks.append(tr("BRANCH_PERK_SPEED") % roundi(Content.BRANCH_SPEED * 100.0))
+	p.lines = [tr("BRANCH_CONFIRM"), "  •  ".join(perks)]
+	p.buttons = [
+		["NOT_NOW", "white", "", func(_b): pass],
+		["BRANCH_OPEN", "gold", "store", func(_b): _open_branch()],
+	]
+	hud.open_panel(p)
+
+
+func _open_branch() -> void:
+	if not Game.open_branch():
+		return
+	Game.skip_title_once = true
+	Sfx.play("unlock", 1.0, 0.0)
+	get_tree().reload_current_scene.call_deferred()
+
+
+func _welcome_to_branch() -> void:
+	hud.banner(tr("BRANCH_WELCOME") % tr(Content.branch_theme(Game.branch)["name"]), "gold",
+		tr("BRANCH_WELCOME_SUB") % (Game.branch + 1), "store")
+	fx.confetti(player.global_position + Vector3(0, 2.0, 0), 70, 8.0)
+	Sfx.play("levelup", 1.0, 0.0)
+
+
+# ---------------------------------------------------------------- panels at the start of a session
 
 func _show_welcome_back() -> void:
+	for open in _pending_panels + hud.modal_layer.get_children():
+		if open is Panels.InfoPanel and open.title_key == "WELCOME_BACK":
+			return  # its button collects everything earned so far
 	var amount := Game.offline_earned
 	var p := Panels.InfoPanel.new()
 	p.title_key = "WELCOME_BACK"
@@ -523,12 +596,128 @@ func _queue_panel(p: Control) -> void:
 		hud.open_panel(p)
 
 
+## The shop stands still while a panel is open: nobody loses customers by reading.
 func set_input_blocked(blocked: bool) -> void:
+	if blocked != _blocked:
+		_blocked = blocked
+		if blocked:
+			_blocked_since = Game.now()
+		else:
+			var stood := maxf(0.0, Game.now() - _blocked_since)
+			Game.extend_timers(stood)
+			if _rush_until > _blocked_since:
+				_rush_until += stood
+		get_tree().paused = blocked
 	if player:
 		player.active = playing and not blocked
 	if not blocked and not _pending_panels.is_empty():
 		var next: Control = _pending_panels.pop_front()
 		get_tree().create_timer(0.25).timeout.connect(func(): hud.open_panel(next))
+
+
+# ---------------------------------------------------------------- tap to walk
+
+## Sends the player to what was tapped: a gift, a station, a pad or a free spot on the floor.
+func _on_world_tapped(screen_pos: Vector2) -> void:
+	if not playing or _blocked:
+		return
+	var from := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.001:
+		return
+	var ground := from + dir * (-from.y / dir.y)
+	var target = _tapped_station(ground, screen_pos)
+	_send_player(target if target != null else ground)
+
+
+func _tapped_station(ground: Vector3, screen_pos: Vector2):
+	for c in get_children():
+		if c is Gift and camera.unproject_position(c.global_position + Vector3(0, 0.4, 0)).distance_to(screen_pos) < TAP_REACH:
+			return c.global_position
+	var all: Array = stations.values() + pads.values()
+	if courier.is_waiting():
+		all.append(courier)
+	for st in all:
+		if is_instance_valid(st) and st.is_tapped(ground):
+			return st.tap_point(ground)
+	# Tall things are drawn above their footprint: accept a tap on the picture as well.
+	var best = null
+	var best_d := TAP_REACH
+	for st in all:
+		if is_instance_valid(st):
+			var d: float = camera.unproject_position(st.global_position + Vector3(0, 1.2, 0)).distance_to(screen_pos)
+			if d < best_d:
+				best_d = d
+				best = st
+	return best.tap_point(ground) if best != null else null
+
+
+func _send_player(target: Vector3) -> void:
+	player.walk_to(target)
+	fx.ring(target, Color(1, 1, 1, 0.85), 1.1, 0.4)
+	Sfx.play("click", 1.4, -10.0)
+
+
+## Tapping the unfinished quest walks to where it can be worked on.
+func _walk_to_quest() -> void:
+	var q: Dictionary = Game.quest
+	if q.is_empty():
+		return
+	if q["type"] == "upgrade":
+		hud.open_upgrades()
+		return
+	if q["type"] == "order" and not courier.is_waiting():
+		hud.show_toast(tr("ORDER_NONE"), "clock")
+		return
+	var target = _quest_target(q)
+	if target != null:
+		_send_player(target)
+
+
+func _quest_target(q: Dictionary):
+	var product: String = q.get("product", "")
+	match q["type"]:
+		"harvest":
+			return _source_point(product)
+		"stock":
+			return _restock_point(product)
+		"sell":
+			var shelf = shelf_for(product)
+			# Goods in the basket or an empty shelf: restock. Otherwise the sale happens at the register.
+			if shelf != null and (player.stack.count(product) > 0 or not shelf.has_stock()):
+				return _restock_point(product)
+			return _register_point()
+		"collect":
+			return register.cash_point() if register else null
+		"unlock":
+			return _cheapest_pad_pos()
+		"order":
+			return courier.access_point()
+	return _register_point()  # serve, vip, earn
+
+
+## The shelf when the player carries the product, else the place that makes it.
+func _restock_point(product: String):
+	if player.stack.count(product) > 0:
+		var shelf = shelf_for(product)
+		return shelf.access_point() if shelf else null
+	return _source_point(product)
+
+
+func _source_point(product: String):
+	var best = null
+	var best_n := -1
+	for src in sources_for(product):
+		if src.available() > best_n:
+			best_n = src.available()
+			best = src
+	return best.access_point() if best != null else null
+
+
+func _register_point():
+	if register == null:
+		return null
+	return register.cash_point() if register.cashier != null else register.serve_point()
 
 
 # ---------------------------------------------------------------- guide arrow
@@ -538,21 +727,9 @@ func _guide_target():
 		return null
 	var q: Dictionary = Game.quest
 	if Game.quest_index < Content.TUTORIAL.size() and not q.is_empty() and not Game.quest_complete():
-		match q["type"]:
-			"harvest":
-				return _station_pos("bed_tomato_a")
-			"stock":
-				if player.stack.count("tomato") > 0:
-					var sh = shelf_for("tomato")
-					return sh.access_point() if sh else null
-				return _station_pos("bed_tomato_a")
-			"serve":
-				return register.serve_point() if register else null
-			"collect":
-				return register.cash_point() if register else null
-			"unlock":
-				return _cheapest_pad_pos()
-		return null
+		return _quest_target(q)
+	if courier.is_waiting() and _holds_order_goods():
+		return courier.access_point()
 	# After the tutorial: point at a pad the player can afford right now.
 	var best = null
 	var best_d := INF
@@ -566,10 +743,14 @@ func _guide_target():
 	return best
 
 
-func _station_pos(id: String):
-	if stations.has(id):
-		return stations[id].global_position
-	return null
+## Whether the basket holds everything the courier still waits for.
+func _holds_order_goods() -> bool:
+	if not Game.order_active():
+		return false
+	for it in Game.order["items"]:
+		if player.stack.count(it["product"]) < int(it["need"]) - int(it["done"]):
+			return false
+	return true
 
 
 func _cheapest_pad_pos():
@@ -591,8 +772,7 @@ func _update_guide(delta: float) -> void:
 	if show:
 		var t: Vector3 = target
 		_arrow.global_position = t + Vector3(0, 2.6 + absf(sin(_arrow_t * 4.0)) * 0.45, 0)
-		_arrow.rotation.y += delta * 2.0
-	hud.update_pointer(camera, target if show else null, null)
+	hud.update_pointer(camera, target if show else null)
 
 
 # ---------------------------------------------------------------- camera
@@ -613,6 +793,7 @@ func _update_camera(delta: float, snap := false) -> void:
 		# Title screen: drift slowly over the shop.
 		_title_t += delta
 		look = Vector3(9.0 + sin(_title_t * 0.21) * 3.0, 0.0, -4.5 + sin(_title_t * 0.16) * 1.6)
+	look += Vector3(1, 0, 1) * CAM_LIFT * 0.70710678 if playing else Vector3.ZERO
 	look.x = clampf(look.x, CAM_BOUNDS.position.x, CAM_BOUNDS.end.x)
 	look.z = clampf(look.z, CAM_BOUNDS.position.y, CAM_BOUNDS.end.y)
 	look.y = 0.0
@@ -691,9 +872,9 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if player:
-			_sync_stocks()
-		Game.save_game()
+		_save_all()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_go_back()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		if playing and Game.last_time > 0.0:
 			Game._compute_offline()
@@ -701,3 +882,23 @@ func _notification(what: int) -> void:
 				_show_welcome_back()
 		if playing:
 			_check_daily()
+
+
+func _save_all() -> void:
+	if player:
+		_sync_stocks()
+	Game.save_game()
+
+
+## Android's back gesture starts at the screen edge, where a steering thumb often is: it closes a
+## panel, and only a second one in a row quits.
+func _go_back() -> void:
+	if hud and hud.close_top_panel():
+		return
+	var t := Time.get_ticks_msec()
+	if hud == null or t - _last_back < BACK_WINDOW:
+		_save_all()
+		get_tree().quit()
+		return
+	_last_back = t
+	hud.show_toast(tr("BACK_AGAIN"), "refresh")

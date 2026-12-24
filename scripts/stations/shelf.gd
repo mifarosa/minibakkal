@@ -81,15 +81,23 @@ func _refresh_label() -> void:
 func _process(delta: float) -> void:
 	var p = main.player
 	var inside := player_in("stock")
-	var can: bool = inside and p.stack.count(product) > 0 and not stack.is_full()
-	glow_zone("stock", can, delta)
-	if not can:
+	# Goods a waiting courier still needs stay in the basket; what is missing comes off the shelf.
+	var spare: int = p.stack.count(product) - Game.order_remaining(product)
+	var can: bool = inside and spare > 0 and not stack.is_full()
+	var can_take: bool = inside and spare < 0 and has_stock() and not p.stack.is_full()
+	glow_zone("stock", can or can_take, delta)
+	if not can and not can_take:
 		_tick = 0.0
 		return
 	_tick -= delta
 	if _tick > 0.0:
 		return
-	if p.stack.give_to(stack, product) != "":
+	if can_take:
+		if stack.give_to(p.stack, product) != "":
+			_tick = 0.09
+			Sfx.play("pop", 0.85 + 0.035 * p.stack.count(), -2.0)
+			Game.vibrate(8)
+	elif p.stack.give_to(stack, product) != "":
 		_tick = 0.075
 		Sfx.play("pop", 1.0 + 0.04 * stack.count(), -3.0)
 		Game.quest_event("stock", product, 1)

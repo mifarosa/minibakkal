@@ -9,6 +9,7 @@ const UI := preload("res://scripts/ui/ui_kit.gd")
 const ZONE := preload("res://shaders/zone.gdshader")
 
 const ZONE_WHITE := Color(1, 1, 1, 0.95)
+const ZONE_SLACK := 0.22  # zones react a little outside their drawn edge: a thumb is not precise
 const CAM_RIGHT := Vector3(0.70710678, 0, -0.70710678)
 
 var main: Node
@@ -80,7 +81,7 @@ func in_zone(zname: String, world_pos: Vector3) -> bool:
 	if z == null:
 		return false
 	var l := to_local(world_pos)
-	return (z["rect"] as Rect2).has_point(Vector2(l.x, l.z))
+	return (z["rect"] as Rect2).grow(ZONE_SLACK).has_point(Vector2(l.x, l.z))
 
 
 func player_in(zname: String) -> bool:
@@ -141,3 +142,20 @@ func load_stock(_n: int) -> void:
 
 func access_point() -> Vector3:
 	return global_position
+
+
+## Where the player should walk when this station is tapped at `_world_pos`.
+func tap_point(_world_pos: Vector3) -> Vector3:
+	return access_point()
+
+
+## Whether a tap on the floor at `world_pos` means this station.
+func is_tapped(world_pos: Vector3) -> bool:
+	var l := to_local(world_pos)
+	var p := Vector2(l.x, l.z)
+	if footprint().grow(0.3).has_point(p):
+		return true
+	for zname in zones:
+		if (zones[zname]["rect"] as Rect2).has_point(p):
+			return true
+	return false

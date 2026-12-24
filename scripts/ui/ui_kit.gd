@@ -141,6 +141,11 @@ static func style_button(b: Button, color_name: String, radius: int = 34) -> voi
 	b.add_theme_stylebox_override("pressed", pressed)
 	var dis := button_box("grey", false, radius)
 	b.add_theme_stylebox_override("disabled", dis)
+	# White text does not read on a white button.
+	var dark := color_name == "white"
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, TEXT if dark else Color.WHITE)
+	b.add_theme_constant_override("outline_size", 0 if dark else 12)
 
 
 # ---------------------------------------------------------------- widgets
@@ -253,7 +258,71 @@ static func time_text(seconds: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 
+## Small rounded chip with an icon and a value ("x7", "0:42").
+static func chip(icon_name: String, face: Color, edge: Color, font_size: int = 36) -> Array:
+	var p := PanelContainer.new()
+	var st := box(face, 32, edge, 7)
+	st.content_margin_left = 14
+	st.content_margin_right = 22
+	st.content_margin_top = 2
+	st.content_margin_bottom = 7
+	p.add_theme_stylebox_override("panel", st)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(icon(icon_name, 48, 80))
+	var l := label("", font_size, Color.WHITE, 10, 800)
+	h.add_child(l)
+	p.add_child(h)
+	return [p, l]
+
+
+## Side margins of the screen that phones cover with a notch or a home bar: (top, bottom) in UI units.
+static func safe_insets(view: Vector2) -> Vector2:
+	if not OS.has_feature("mobile"):
+		return Vector2.ZERO
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	if screen.y <= 0.0 or safe.size.y <= 0.0:
+		return Vector2.ZERO
+	var k := view.y / screen.y
+	return Vector2(maxf(0.0, safe.position.y) * k, maxf(0.0, screen.y - safe.end.y) * k)
+
+
 # ---------------------------------------------------------------- custom controls
+
+## Striped shop awning with a scalloped edge: the signature of every panel and of the screen top.
+class Awning extends Control:
+	const CREAM := Color("fff8ec")
+	static var main_color := Color("e8604c")  # follows the branch (set by the HUD)
+	var stripe := 72.0  # wished stripe width; adjusted so that whole stripes fit
+	var bar := 0.0  # height of the solid rail on top
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _ready() -> void:
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		var n := maxi(3, roundi(size.x / stripe))
+		if n % 2 == 0:
+			n += 1  # the same color at both ends
+		var w := size.x / n
+		var r := w * 0.5
+		var straight := maxf(0.0, size.y - r)
+		for i in n:
+			draw_circle(Vector2(w * (i + 0.5), straight + 7.0), r, Color(0.17, 0.11, 0.09, 0.2), true, -1.0, true)
+		for i in n:
+			var c := main_color if i % 2 == 0 else CREAM
+			draw_circle(Vector2(w * (i + 0.5), straight), r - 0.5, c.darkened(0.12), true, -1.0, true)
+			draw_circle(Vector2(w * (i + 0.5), straight - 6.0), r - 0.5, c, true, -1.0, true)
+			draw_rect(Rect2(w * i, 0, w + 0.5, straight), c)
+		if bar > 0.0:
+			draw_rect(Rect2(0, 0, size.x, bar), main_color.darkened(0.28))
+			draw_rect(Rect2(0, bar, size.x, 5.0), Color(0, 0, 0, 0.12))
+
 
 ## Rounded progress bar with an ink outline and a glossy fill.
 class Bar extends Control:

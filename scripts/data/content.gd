@@ -38,6 +38,7 @@ const SIDEWALK_Z := 7.0
 const SPAWN_LEFT := Vector3(-26, 0, 7.0)
 const SPAWN_RIGHT := Vector3(30, 0, 7.0)
 const PLAYER_START := Vector3(6.5, 0, -3.0)
+const COURIER_POS := Vector3(9.7, 0, 2.9)  # where the delivery scooter parks, next to the entrance path
 
 const REGISTER_POS := Vector3(3.5, 0, -2.6)
 const TRASH_POS := Vector3(0.9, 0, -0.7)
@@ -85,6 +86,33 @@ const UPGRADES := {
 	"marketing": {"name": "U_MARKETING", "desc": "U_MARKETING_D", "icon": "megaphone", "base": 160, "growth": 1.9, "max": 6, "color": Color(0.95, 0.35, 0.45)},
 }
 
+# ---------------------------------------------------------------- courier orders
+# A courier asks for a few goods that the player brings by hand: an active goal once staff run the shop.
+const ORDER_MIN_PRODUCTS := 2  # shelves needed before couriers start coming
+const ORDER_PAY := 2.2  # an order pays this many times the shelf price
+const ORDER_FAST_BONUS := 0.25  # extra share when delivered in the first half of the time
+const ORDER_GAP := Vector2(45.0, 75.0)  # seconds between two couriers
+
+# ---------------------------------------------------------------- branches (long-term goal)
+# With everything built the player can open a new branch: the shop starts over in a new place,
+# prices and costs grow, and every branch leaves a permanent bonus.
+const BRANCH_COST := 6000
+const BRANCH_INCOME := 1.6  # price factor per branch
+const BRANCH_COST_GROWTH := 1.7  # cost factor per branch
+const BRANCH_SPEED := 0.03  # permanent walking speed bonus per branch
+const BRANCH_PERK_MAX := 5  # branches that still add to speed and basket size
+# Look of each branch; the list repeats after the last one.
+const BRANCHES := [
+	{"name": "B_NEIGHBORHOOD", "scenery": "town", "awning": Color("e8604c"), "band": Color("3cbfa4"), "trim": Color("2a9c86"),
+		"sign": Color("1f6f60"), "sign_face": Color("2fb59a"), "grass": Color("74c04f"), "farm": Color("8fcb5c")},
+	{"name": "B_SEASIDE", "scenery": "beach", "awning": Color("2f8fd8"), "band": Color("ffb65c"), "trim": Color("e58a2f"),
+		"sign": Color("1d5f96"), "sign_face": Color("3a9be0"), "grass": Color("ecd79c"), "farm": Color("a9cf6a")},
+	{"name": "B_HIGHLAND", "scenery": "highland", "awning": Color("8a5bd0"), "band": Color("7fb8e8"), "trim": Color("4f86c0"),
+		"sign": Color("553590"), "sign_face": Color("8a63d2"), "grass": Color("5cb87a"), "farm": Color("7cc98a")},
+	{"name": "B_BAZAAR", "scenery": "bazaar", "awning": Color("e39a12"), "band": Color("d86a6a"), "trim": Color("b04848"),
+		"sign": Color("8a4a12"), "sign_face": Color("d98a2b"), "grass": Color("a5c25a"), "farm": Color("b9d36c")},
+]
+
 # ---------------------------------------------------------------- quests
 # Tutorial quests run first, in order. After that quests are generated (see Game.next_quest()).
 const TUTORIAL := [
@@ -101,6 +129,10 @@ const DAILY := [40, 60, 90, 120, 160, 220, 400]
 # Level thresholds: XP needed to go from level L to L+1.
 static func xp_for_level(lvl: int) -> int:
 	return roundi(14.0 * pow(float(lvl), 1.45))
+
+
+static func branch_theme(branch: int) -> Dictionary:
+	return BRANCHES[branch % BRANCHES.size()]
 
 
 static func chain_step(id: String) -> Dictionary:

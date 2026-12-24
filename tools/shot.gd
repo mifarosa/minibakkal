@@ -1,7 +1,8 @@
 extends SceneTree
 ## Screenshot and smoke-test harness. Drives the player with a tiny script of goals.
-## Usage: godot --rendering-method gl_compatibility --script res://tools/shot.gd -- <out_dir> <scenario> [locale]
-## Scenarios: title, tutorial, overview, late
+## Usage: godot --rendering-method mobile --script res://tools/shot.gd -- <out_dir> <scenario> [locale] [hand]
+## Scenarios: title, title_again, tutorial, overview, late, map, street, machines, ui, order, branch,
+## place0 .. place3 (the look of each branch)
 
 var main: Node
 var game: Node
@@ -24,14 +25,23 @@ func _initialize() -> void:
 		# Optional locale, e.g. "tr", to check that translated text fits.
 		root.get_node("Game").settings["locale"] = args[2]
 		root.get_node("Game").apply_settings()
+	if args.size() > 3:
+		root.get_node("Game").settings["hand"] = args[3]
+	root.get_node("Game").settings["hand_chosen"] = scenario != "title"
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
 	game._new_game()
-	if scenario in ["late", "map", "street", "machines"]:
+	if scenario in ["late", "map", "street", "machines", "order", "branch"] or scenario.begins_with("place"):
 		_prepare_late_game()
+	if scenario.begins_with("place"):
+		game.branch = int(scenario.trim_prefix("place"))
+		game.save_game()
+	if scenario == "branch":
+		game.money = 9000
+		game.save_game()
 	main = load("res://scenes/main.tscn").instantiate()
-	main.skip_title = scenario != "title"
+	main.skip_title = not scenario.begins_with("title")
 	root.add_child(main)
 	current_scene = main
 
@@ -51,8 +61,43 @@ func _prepare_late_game() -> void:
 
 func _setup_steps() -> void:
 	match scenario:
-		"title":
-			steps = [{"wait": 40, "shot": "title"}]
+		"title", "title_again":
+			steps = [{"wait": 70, "shot": scenario}]
+		"order":
+			steps = [
+				{"wait": 20},
+				{"do": func():
+					main.player.global_position = Vector3(11.8, 0, -2.0)
+					main.courier.arrive()
+					for i in 4:
+						main.player.stack.spawn_silent("tomato")},
+				{"wait": 70, "shot": "order_arriving"},
+				{"wait": 130, "shot": "order_waiting"},
+				{"do": func():
+					for it in game.order["items"]:
+						for i in int(it["need"]):
+							main.player.stack.spawn_silent(it["product"])},
+				{"goto": func(): return main.courier.access_point(), "until": func(): return not game.order_active(), "max": 400},
+				{"wait": 25, "shot": "order_done"},
+			]
+		"branch":
+			steps = [
+				{"wait": 30},
+				{"do": func(): main.hud.open_upgrades()},
+				{"wait": 40, "shot": "branch_sheet"},
+				{"do": func(): main.ask_new_branch()},
+				{"wait": 50, "shot": "branch_ask"},
+				{"do": func(): main._open_branch()},
+				{"wait": 45, "shot": "branch_new"},
+			]
+		"place0", "place1", "place2", "place3":
+			steps = [
+				{"wait": 10},
+				{"do": func(): main.player.global_position = Vector3(12.0, 0, 5.0)},
+				{"wait": 60, "shot": scenario + "_street"},
+				{"do": func(): main.player.global_position = Vector3(2.5, 0, -7.0); main.camera.size = 30.0},
+				{"wait": 30, "shot": scenario + "_map"},
+			]
 		"overview":
 			steps = [{"wait": 40, "shot": "overview"}]
 		"map":
@@ -88,9 +133,8 @@ func _setup_steps() -> void:
 				{"do": func(): _close_panels()},
 				{"wait": 25},
 				{"do": func(): main._on_level_up(3, 60)},
-				{"wait": 50, "shot": "ui_levelup"},
-				{"do": func(): _close_panels()},
-				{"wait": 25},
+				{"wait": 40, "shot": "ui_levelup"},
+				{"wait": 130},
 				{"do": func():
 					game.offline_earned = 340
 					main._show_welcome_back()},
@@ -98,7 +142,7 @@ func _setup_steps() -> void:
 				{"do": func(): _close_panels()},
 				{"wait": 25},
 				{"do": func(): main.hud.banner("RUSH_HOUR", "orange", "RUSH_HOUR_SUB")},
-				{"wait": 22, "shot": "ui_banner"},
+				{"wait": 30, "shot": "ui_banner"},
 				{"wait": 120},
 				{"do": func():
 					game.quest_index = 5
@@ -146,6 +190,11 @@ func _process(_delta: float) -> bool:
 	if frame == 5:
 		_bot = load("res://tools/bot.gd").new(main, game)
 		_setup_steps()
+	if not is_instance_valid(main):
+		# Opening a branch reloads the scene.
+		RenderingServer.render_loop_enabled = true
+		main = current_scene
+		return false
 	if steps.is_empty() or main.player == null:
 		return false
 	if _step_i >= steps.size():
@@ -153,6 +202,9 @@ func _process(_delta: float) -> bool:
 		return true
 	var st: Dictionary = steps[_step_i]
 	_step_frames += 1
+	# Drawing is slow without a GPU: only render the few frames around a screenshot.
+	var shot_frame := int(st.get("shot_at", st.get("wait", 0) if st.has("shot") else 0))
+	RenderingServer.render_loop_enabled = shot_frame > 0 and absi(shot_frame - _step_frames) <= 3
 	var done := false
 	if st.has("do"):
 		(st["do"] as Callable).call()

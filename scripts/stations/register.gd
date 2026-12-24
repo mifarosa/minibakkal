@@ -286,6 +286,14 @@ func _end_collect() -> void:
 		Game.save_game()
 
 
+## The money side when tapped there, or when a cashier already does the serving.
+func tap_point(world_pos: Vector3) -> Vector3:
+	var on_money := (zones["cash"]["rect"] as Rect2).grow(0.2).has_point(Vector2(to_local(world_pos).x, to_local(world_pos).z))
+	if on_money or (cashier != null and Game.pending_cash > 0):
+		return cash_point()
+	return serve_point()
+
+
 func access_point() -> Vector3:
 	return cashier_spot()
 
