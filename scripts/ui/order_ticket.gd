@@ -4,10 +4,12 @@ extends Control
 const UI := preload("res://scripts/ui/ui_kit.gd")
 const Icons := preload("res://scripts/ui/icons.gd")
 
-const WIDTH := 236.0
-const PAD := 18.0
-const ROW := 64.0
-const TOOTH := 11.8  # half width of a torn-edge tooth
+const WIDTH := 248.0
+const PAD := 24.0
+const ROW := 60.0
+const TOOTH := 12.4  # half width of a torn-edge tooth
+const BAR_Y := 70.0
+const BAR_H := 24.0
 
 var _title: Label
 var _bar: UI.Bar
@@ -21,19 +23,19 @@ var _shown: Dictionary = {}  # the order the rows were built for
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_title = UI.text("ORDER", 34, UI.TEXT, 800)
-	_title.position = Vector2(PAD, 6)
-	_title.size = Vector2(WIDTH - PAD * 2, 48)
+	_title.position = Vector2(PAD, 18)
+	_title.size = Vector2(WIDTH - PAD * 2, 44)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_title)
 	_bar = UI.Bar.new()
-	_bar.position = Vector2(PAD, 54)
-	_bar.size = Vector2(WIDTH - PAD * 2, 24)
+	_bar.position = Vector2(PAD, BAR_Y)
+	_bar.size = Vector2(WIDTH - PAD * 2, BAR_H)
 	_bar.back_color = Color("eadfcb")
 	add_child(_bar)
 	_rows = VBoxContainer.new()
-	_rows.position = Vector2(PAD, 86)
+	_rows.position = Vector2(PAD, BAR_Y + BAR_H + UI.GAP_S)
 	_rows.size = Vector2(WIDTH - PAD * 2, 0)
-	_rows.add_theme_constant_override("separation", 0)
+	_rows.add_theme_constant_override("separation", UI.LINE)
 	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_rows)
 	var pay_row := HBoxContainer.new()
@@ -83,7 +85,7 @@ func _build_rows() -> void:
 		var h := HBoxContainer.new()
 		h.custom_minimum_size = Vector2(0, ROW)
 		h.alignment = BoxContainer.ALIGNMENT_CENTER
-		h.add_theme_constant_override("separation", 14)
+		h.add_theme_constant_override("separation", UI.GAP_S)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pic := UI.icon("coin", 60, 96)
 		pic.texture = Icons.item_tex(it["product"])
@@ -99,9 +101,9 @@ func _build_rows() -> void:
 		_counts[it["product"]] = [l, tick]
 	_pay.text = "+" + UI.short_number(int(Game.order["reward"]))
 	var rows_h := _rows.get_combined_minimum_size().y
-	_line_y = 92 + rows_h
-	get_node("Pay").position = Vector2(PAD, _line_y + 4)
-	custom_minimum_size = Vector2(WIDTH, _line_y + 84)
+	_line_y = _rows.position.y + rows_h + UI.GAP_S
+	get_node("Pay").position = Vector2(PAD, _line_y + UI.GAP_S)
+	custom_minimum_size = Vector2(WIDTH, _line_y + UI.GAP_S + 54 + UI.GAP_S + 12)
 	size = custom_minimum_size
 	pivot_offset = Vector2(WIDTH * 0.5, 0)
 	queue_redraw()

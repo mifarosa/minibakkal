@@ -14,7 +14,7 @@ const GREEN := Color("37922f")
 
 var tab := "books"  # shown first
 var _tab_btns := {}
-var _scroll: ScrollContainer
+var _rows: UI.SheetList
 var _list: VBoxContainer
 var _map: CityMap
 var _district := -1
@@ -25,23 +25,16 @@ var _baking := false
 
 
 func _build() -> void:
-	body.add_theme_constant_override("separation", 16)
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.scroll_deadzone = 24
-	_scroll.custom_minimum_size = Vector2(0, minf(get_viewport_rect().size.y * 0.58, 1180.0))
-	body.add_child(_scroll)
-	_list = VBoxContainer.new()
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 16)
-	_scroll.add_child(_list)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 14)
+	_rows = UI.SheetList.new()
+	_rows.custom_minimum_size.y = minf(get_viewport_rect().size.y * 0.58, 1180.0)
+	body.add_child(_rows)
+	_list = _rows.list
+	var tabs := UI.hbox()
 	body.add_child(tabs)
 	for t in TABS:
 		var b := UI.button(t[1], "white", 36, Vector2(0, 108), t[2])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.clip_text = true
+		UI.shrink_text(b)
 		b.pressed.connect(_show_tab.bind(t[0]))
 		tabs.add_child(b)
 		_tab_btns[t[0]] = b
@@ -60,7 +53,7 @@ func _show_tab(id: String) -> void:
 
 ## Rebuilds the open tab. Keeps the scroll position unless another page is shown.
 func _refresh(from_top := false) -> void:
-	var at := 0 if from_top else _scroll.scroll_vertical
+	var at := 0 if from_top else _rows.scroll.scroll_vertical
 	for c in _list.get_children():
 		_list.remove_child(c)
 		if c != _map:  # its pictures are kept for the next visit
@@ -73,7 +66,7 @@ func _refresh(from_top := false) -> void:
 		"city":
 			_city()
 	_bake_faces()
-	_scroll.set_deferred("scroll_vertical", at)
+	_rows.scroll.set_deferred("scroll_vertical", at)
 
 
 func _exit_tree() -> void:
@@ -83,27 +76,18 @@ func _exit_tree() -> void:
 
 # ---------------------------------------------------------------- building blocks
 
-func _card(bg := Color.WHITE, edge := UI.PAPER_DARK) -> VBoxContainer:
+func _card(bg := Color.WHITE, edge := UI.PAPER_DARK, gap := UI.GAP_S) -> VBoxContainer:
 	var p := PanelContainer.new()
-	var st := UI.box(bg, 34, edge, 9)
-	st.content_margin_left = 24
-	st.content_margin_right = 24
-	st.content_margin_top = 16
-	st.content_margin_bottom = 22
-	p.add_theme_stylebox_override("panel", st)
+	p.add_theme_stylebox_override("panel", UI.card_box(bg, edge))
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.mouse_filter = Control.MOUSE_FILTER_PASS
+	var v := UI.vbox(gap)
 	p.add_child(v)
 	_list.add_child(p)
 	return v
 
 
-func _row(parent: Control, gap := 14) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", gap)
-	h.mouse_filter = Control.MOUSE_FILTER_PASS
+func _row(parent: Control, gap := UI.GAP_S) -> HBoxContainer:
+	var h := UI.hbox(gap)
 	parent.add_child(h)
 	return h
 
@@ -148,11 +132,10 @@ func _books() -> void:
 	var biz: RefCounted = Game.biz
 	biz.unread = false
 	var top := _card(Color("fff0c2"), Color("f0cf7a"))
-	var h := _row(top)
+	var h := _row(top, UI.GAP)
 	h.add_child(UI.icon("calendar", 84, 140))
-	var v := VBoxContainer.new()
+	var v := UI.vbox(UI.LINE)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 6)
 	h.add_child(v)
 	v.add_child(UI.text("%s, %s" % [tr("MONTH_N") % biz.month, tr("DAY_OF_MONTH") % biz.day()], 42, UI.TEXT, 800))
 	var bar := UI.Bar.new()
@@ -169,8 +152,8 @@ func _books() -> void:
 		due_row.add_child(UI.text(_number(total), 42, RED if total > Game.money else UI.TEXT, 800))
 	if biz.debt > 0:
 		var d := _card(Color("ffe3dd"), Color("eeb1a5"))
-		var dh := _row(d)
-		dh.add_child(UI.icon("wallet", 72, 120))
+		var dh := _row(d, UI.GAP)
+		dh.add_child(UI.icon("wallet", 84, 140))
 		dh.add_child(_wrapped("%s: %s" % [tr("DEBT"), _number(biz.debt)], 42, RED, 800))
 		d.add_child(_wrapped("DEBT_HINT", 30, UI.TEXT_SOFT))
 	_newspaper()
@@ -180,13 +163,12 @@ func _books() -> void:
 func _newspaper() -> void:
 	var biz: RefCounted = Game.biz
 	var c := _card()
-	var h := _row(c)
-	var ic := UI.icon("news", 80, 128)
+	var h := _row(c, UI.GAP)
+	var ic := UI.icon("news", 84, 128)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(ic)
-	var v := VBoxContainer.new()
+	var v := UI.vbox(UI.LINE)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 4)
 	h.add_child(v)
 	var colors := {"slump": RED, "boom": GREEN, "normal": UI.TEXT}
 	v.add_child(_wrapped("ECO_" + biz.climate.to_upper(), 34, colors[biz.climate], 700))
@@ -281,14 +263,15 @@ func _team() -> void:
 func _person_card(id: String) -> void:
 	var p: Dictionary = Game.biz.staff_member(id)
 	var lazy := int(p["effort"]) <= 2
-	var c := _card(Color("fff1ea") if lazy else Color.WHITE, Color("f0c3b2") if lazy else UI.PAPER_DARK)
+	var c := _card(Color("fff1ea") if lazy else Color.WHITE, Color("f0c3b2") if lazy else UI.PAPER_DARK, UI.GAP)
 	_person_head(c, p)
 	if lazy:
 		c.add_child(_wrapped(tr("LAZY_HINT") % p["name"], 30, RED, 700))
-	var btns := _row(c, 12)
+	var btns := _row(c)
 	if p["role"] == "stocker":
 		var duty := UI.button("DUTY_" + str(p["duty"]).to_upper(), "blue", 30, Vector2(0, 92))
 		duty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.shrink_text(duty)
 		duty.pressed.connect(func():
 			Game.biz.next_duty(id)
 			Sfx.play("click", 1.1, -2.0)
@@ -312,7 +295,7 @@ func _person_card(id: String) -> void:
 
 ## Portrait, name, job, wage and the three skills.
 func _person_head(parent: Control, p: Dictionary) -> void:
-	var h := _row(parent, 20)
+	var h := _row(parent, UI.GAP)
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", UI.box(Color("dff1ff"), 36, Color("b6d9f2"), 7))
 	frame.custom_minimum_size = Vector2(150, 150)
@@ -330,9 +313,8 @@ func _person_head(parent: Control, p: Dictionary) -> void:
 		if not _faces.has(key):
 			_faces[key] = []
 		_faces[key].append(pic)
-	var v := VBoxContainer.new()
+	var v := UI.vbox(UI.LINE)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 0)
 	h.add_child(v)
 	var title := _row(v)
 	title.add_child(UI.text(p["name"], 42, UI.TEXT, 800))
@@ -350,7 +332,7 @@ func _person_head(parent: Control, p: Dictionary) -> void:
 
 
 func _skill(parent: Control, key: String, value: int, color: Color) -> void:
-	var h := _row(parent, 10)
+	var h := _row(parent, UI.LINE)
 	var l := UI.text(key, 30, UI.TEXT_SOFT, 700)
 	l.custom_minimum_size.x = 180
 	h.add_child(l)
@@ -370,7 +352,7 @@ func _choose_new() -> void:
 	top.add_child(_wrapped(tr("REPLACE_TITLE") % old["name"], 42, UI.TEXT, 800))
 	top.add_child(_wrapped(tr("REPLACE_COST") % UI.short_number(Game.biz.severance(old)), 32, UI.TEXT_SOFT, 700))
 	for a in _applicants:
-		var c := _card()
+		var c := _card(Color.WHITE, UI.PAPER_DARK, UI.GAP)
 		_person_head(c, a)
 		var row := _row(c)
 		_filler(row)
@@ -384,7 +366,7 @@ func _choose_new() -> void:
 		)
 		row.add_child(hire)
 		thumb_side(row, hire)
-	var keep := UI.button(tr("KEEP") % old["name"], "white", 36, Vector2(0, 100))
+	var keep := UI.button(tr("KEEP") % old["name"], "white", 36, Vector2(0, 108))
 	keep.pressed.connect(func():
 		_firing = ""
 		_refresh(true)
@@ -419,9 +401,8 @@ func _city() -> void:
 	if _firing != "":
 		_choose_new()
 		return
-	if _map != null:
-		_map.refresh()
-	else:
+	var known := _map != null
+	if not known:
 		_map = CityMap.new()
 		_map.selected = _district
 		_map.picked.connect(func(d: int):
@@ -429,6 +410,8 @@ func _city() -> void:
 			_refresh()
 		)
 	_list.add_child(_map)
+	if known:
+		_map.refresh()  # on the sheet, where its signs know how big they are
 	var d := _district
 	var here: bool = d == biz.district()
 	var c := _card()
@@ -484,7 +467,7 @@ func _share_bar(parent: Control, d: int) -> void:
 func _policy_card() -> void:
 	var c := _card()
 	c.add_child(UI.text("POLICY", 38, UI.TEXT, 800))
-	var h := _row(c, 12)
+	var h := _row(c)
 	for id in City.POLICY_ORDER:
 		var on: bool = Game.biz.policy == id
 		var b := UI.button("POLICY_" + id.to_upper(), "green" if on else "white", 36, Vector2(0, 96))
@@ -500,11 +483,11 @@ func _policy_card() -> void:
 
 func _campaign_card() -> void:
 	var c := _card()
-	var h := _row(c, 18)
+	var h := _row(c, UI.GAP)
 	var ic := UI.icon("megaphone", 84, 128)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(ic)
-	var v := VBoxContainer.new()
+	var v := UI.vbox(UI.LINE)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
 	v.add_child(UI.text("CAMPAIGN", 38, UI.TEXT, 800))
@@ -536,13 +519,12 @@ func _branch_card(i: int) -> void:
 	var r: Dictionary = biz.branch_forecast(b)
 	var net: int = r["income"] - r["expense"]
 	var c := _card(Color("fff0c2"), Color("f0cf7a"))
-	var h := _row(c, 18)
+	var h := _row(c, UI.GAP)
 	var ic := UI.icon("store", 84, 128)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(ic)
-	var v := VBoxContainer.new()
+	var v := UI.vbox(UI.LINE)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 0)
 	h.add_child(v)
 	v.add_child(UI.text(tr("BRANCH_NET") % (("+" if net >= 0 else "") + _number(net)), 42, GREEN if net >= 0 else RED, 800))
 	v.add_child(UI.text(tr("MONTH_NET") % [_number(r["income"]), _number(r["expense"])], 30, UI.TEXT_SOFT, 700))

@@ -22,6 +22,17 @@ const COLORS := {
 	"white": [Color("fffdf8"), Color("d8c8ab")],
 }
 
+# Spacing, the same on every screen. The screen is 1080 units wide, so 24 is about 8 dp.
+const EDGE := 48  # edge of the screen to anything on it: HUD, sheets, messages
+const PAD := 32  # side of a card to what is in it
+const SECTION := 32  # between the parts of a sheet: title, content, buttons
+const GAP := 24  # between cards, and between a picture and its text
+const GAP_S := 16  # between things inside a card: buttons, small icons, rows
+const LINE := 8  # between lines of text that belong together
+const CARD_RADIUS := 36
+const CARD_EDGE := 9  # thickness of the lower edge of a card
+
+const LINE_TRIM := 0.16  # part of the font size cut off above and below a line of text
 const MSDF_SIZE := 48
 const GLYPHS_3D := "0123456789+-/.,%!?:×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzçğıöşüÇĞİÖŞÜ"
 
@@ -36,6 +47,18 @@ static func font(weight: int = 700) -> Font:
 		fv.base_font = load("res://assets/fonts/Baloo2.ttf")
 		fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
 		_fonts[key] = fv
+	return _fonts[key]
+
+
+## Font for a label of this size. Baloo leaves a lot of air above and below its letters; without
+## it the gaps between texts, icons and buttons are what the spacing constants say.
+static func label_font(weight: int, size: int) -> Font:
+	var key := "%d/%d" % [weight, size]
+	if not _fonts.has(key):
+		var f := (font(weight) as FontVariation).duplicate() as FontVariation
+		f.spacing_top = -roundi(size * LINE_TRIM)
+		f.spacing_bottom = -roundi(size * LINE_TRIM)
+		_fonts[key] = f
 	return _fonts[key]
 
 
@@ -104,6 +127,16 @@ static func panel_box(bg := PAPER, radius: int = 46) -> StyleBoxFlat:
 	return s
 
 
+## The face of every card on a sheet.
+static func card_box(bg := Color.WHITE, edge := PAPER_DARK) -> StyleBoxFlat:
+	var s := box(bg, CARD_RADIUS, edge, CARD_EDGE)
+	s.content_margin_left = PAD
+	s.content_margin_right = PAD
+	s.content_margin_top = GAP
+	s.content_margin_bottom = GAP + CARD_EDGE
+	return s
+
+
 static func outline_box(bg: Color, radius: int, ink_width: int = 6, edge_bottom: int = 0, edge := INK) -> StyleBoxFlat:
 	var s := box(bg, radius)
 	s.border_color = INK
@@ -140,7 +173,8 @@ static func style_button(b: Button, color_name: String, radius: int = 34) -> voi
 	var pressed := button_box(color_name, true, radius)
 	var dis := button_box("grey", false, radius)
 	for st in [normal, pressed, dis]:
-		st.content_margin_left += float(b.get_meta("icon_room", 0.0))
+		st.content_margin_right = float(b.get_meta("pad", PAD))
+		st.content_margin_left = st.content_margin_right + float(b.get_meta("icon_room", 0.0))
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", normal)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -163,10 +197,24 @@ static func label(text: String, size: int = 40, color := Color.WHITE, outline: i
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_constant_override("outline_size", outline)
-	if weight != 700:
-		l.add_theme_font_override("font", font(weight))
+	l.add_theme_font_override("font", label_font(weight, size))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
+
+
+## Row and column with the gap between their children; drags on them still scroll a list.
+static func hbox(gap := GAP) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", gap)
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
+	return h
+
+
+static func vbox(gap := GAP) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", gap)
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
+	return v
 
 
 ## Dark-on-paper text (no outline) for panel bodies.
@@ -192,12 +240,33 @@ static func button(t: String, color_name := "green", font_size: int = 46, min_si
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", font_size)
 	b.add_theme_font_override("font", font(800))
+	b.set_meta("pad", roundf(font_size * 0.66))
 	set_button_icon(b, icon_name, int(font_size * 1.2))
 	style_button(b, color_name)
 	if icon_name != "":
 		b.draw.connect(_draw_button_icon.bind(b))
 	add_press_feedback(b)
 	return b
+
+
+## Largest font size (stepping down from `size`) at which `t` fits in `max_w`.
+static func fit_size(t: String, size: int, max_w: float, weight: int) -> int:
+	var f := font(weight)
+	var s := size
+	while s > 26 and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x > max_w:
+		s -= 2
+	return s
+
+
+## For a button that takes the room its neighbours leave: the text shrinks instead of pushing them.
+static func shrink_text(b: Button) -> void:
+	var size := b.get_theme_font_size("font_size")
+	b.clip_text = true
+	b.resized.connect(func():
+		var st := b.get_theme_stylebox("normal")
+		var room := b.size.x - st.content_margin_left - st.content_margin_right
+		b.add_theme_font_size_override("font_size", fit_size(b.atr(b.text), size, room, 800))
+	)
 
 
 ## The icon of a button with text. Button would put it at the far edge of a wide button; this one
@@ -316,10 +385,10 @@ static func time_text(seconds: float) -> String:
 
 static func chip_box(face: Color, edge: Color) -> StyleBoxFlat:
 	var st := box(face, 32, edge, 7)
-	st.content_margin_left = 14
-	st.content_margin_right = 22
-	st.content_margin_top = 2
-	st.content_margin_bottom = 7
+	st.content_margin_left = GAP_S
+	st.content_margin_right = GAP
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6 + 7
 	return st
 
 
@@ -329,7 +398,7 @@ static func chip(icon_name: String, face: Color, edge: Color, font_size: int = 3
 	p.add_theme_stylebox_override("panel", chip_box(face, edge))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
+	h.add_theme_constant_override("separation", LINE)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(icon(icon_name, 48, 80))
 	var l := label("", font_size, Color.WHITE, 10, 800)
@@ -350,7 +419,84 @@ static func safe_insets(view: Vector2) -> Vector2:
 	return Vector2(maxf(0.0, safe.position.y) * k, maxf(0.0, screen.y - safe.end.y) * k)
 
 
+## Free height below the lowest button: the screen edge, or the home bar with a little air.
+static func bottom_margin(view: Vector2) -> float:
+	return maxf(EDGE, safe_insets(view).y + GAP)
+
+
 # ---------------------------------------------------------------- custom controls
+
+## Scrolling list of a sheet. Its rows are as wide as everything else on the sheet: the scroll mark
+## stands in the side margin, and rows fade out at the ends instead of being cut off.
+class SheetList extends Control:
+	const BLEED := 16.0  # room at the sides for the shadows of buttons
+	const FADE := 56.0
+	const MARK_W := 10.0
+
+	var scroll := ScrollContainer.new()
+	var list := VBoxContainer.new()
+	var _overlay := Control.new()
+	var _most := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		scroll.scroll_deadzone = 24
+		add_child(scroll)
+		scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		scroll.offset_left = -BLEED
+		scroll.offset_right = BLEED
+		var pad := MarginContainer.new()
+		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pad.mouse_filter = Control.MOUSE_FILTER_PASS
+		pad.add_theme_constant_override("margin_left", int(BLEED))
+		pad.add_theme_constant_override("margin_right", int(BLEED))
+		scroll.add_child(pad)
+		list.add_theme_constant_override("separation", GAP)
+		list.mouse_filter = Control.MOUSE_FILTER_PASS
+		pad.add_child(list)
+		_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_overlay)
+		_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_overlay.draw.connect(_draw_overlay)
+		var bar := scroll.get_v_scroll_bar()
+		bar.value_changed.connect(func(_v): _overlay.queue_redraw())
+		bar.changed.connect(_overlay.queue_redraw)
+		list.resized.connect(_fit)
+
+	## As tall as its rows, but never higher than this.
+	func fit(most: float) -> void:
+		_most = most
+		_fit()
+
+	func _fit() -> void:
+		if _most > 0.0:
+			custom_minimum_size.y = minf(list.get_combined_minimum_size().y, _most)
+
+	func _draw_overlay() -> void:
+		var bar := scroll.get_v_scroll_bar()
+		var hidden := bar.max_value - bar.page
+		if hidden <= 1.0:
+			return
+		var s := _overlay.size
+		_fade(0.0, FADE, bar.value)
+		_fade(s.y, s.y - FADE, hidden - bar.value)
+		var h := maxf(72.0, s.y * bar.page / bar.max_value)
+		var mark := StyleBoxFlat.new()
+		mark.bg_color = PAPER_DARK.darkened(0.12)
+		mark.set_corner_radius_all(int(MARK_W * 0.5))
+		_overlay.draw_style_box(mark, Rect2(s.x + (EDGE - MARK_W) * 0.5, (s.y - h) * bar.value / hidden, MARK_W, h))
+
+	## Paper color at `from`, clear at `to`; stronger the more there is to scroll to.
+	func _fade(from: float, to: float, more: float) -> void:
+		var solid := Color(PAPER, clampf(more / FADE, 0.0, 1.0))
+		var clear := Color(PAPER, 0.0)
+		var l := -BLEED
+		var r := _overlay.size.x + BLEED
+		_overlay.draw_polygon(PackedVector2Array([Vector2(l, from), Vector2(r, from), Vector2(r, to), Vector2(l, to)]),
+			PackedColorArray([solid, solid, clear, clear]))
+
 
 ## Striped shop awning with a scalloped edge: the signature of every panel and of the screen top.
 class Awning extends Control:

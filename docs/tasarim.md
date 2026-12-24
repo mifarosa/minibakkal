@@ -19,6 +19,22 @@ dört mahallesinde rakip marketleri geçip şehrin bir numarası olmaya çalış
 - Ekranın her yeri joystick: sürükle ve yürü, ya da bir yere dokun, karakter oraya gitsin.
 - Pencereler alttan açılır; dışarı dokunmak ya da aşağı kaydırmak kapatır. Pencere açıkken dükkân durur.
 
+## Boşluklar
+
+Bütün ekranlar `scripts/ui/ui_kit.gd` başındaki ölçüleri kullanır. Ekran 1080 birim geniştir.
+
+| Sabit | Değer | Nerede |
+|---|---|---|
+| `EDGE` | 48 | Ekran kenarı ile her şey arasında: üst bilgi, butonlar, pencereler |
+| `PAD` | 32 | Kartın yan kenarı ile içindekiler arasında |
+| `SECTION` | 32 | Pencerenin başlığı, içeriği ve alt butonları arasında |
+| `GAP` | 24 | Kartlar arasında, resim ile yazısı arasında |
+| `GAP_S` | 16 | Kart içindeki butonlar ve küçük simgeler arasında |
+| `LINE` | 8 | Birbirine ait yazı satırları arasında |
+
+Kartlar `UI.card_box()`, kaydırılan listeler `UI.SheetList` ile yapılır. `tests/test_ui_layout.gd` bütün
+pencereleri iki dilde, telefon ve tablet boyutunda açıp kenarları, aralıkları ve yazıların sığmasını denetler.
+
 ## İşletme
 
 **Defter.** Gelir: dükkân satışı, kurye, dağıtım, diğer şubeler, görevler. Gider: kira, elektrik, su,

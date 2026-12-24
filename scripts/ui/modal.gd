@@ -44,7 +44,7 @@ func _ready() -> void:
 	awning.size.y = AWNING_H
 	add_child(awning)
 	body = VBoxContainer.new()
-	body.add_theme_constant_override("separation", 20)
+	body.add_theme_constant_override("separation", UI.SECTION)
 	body.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.add_child(body)
 	_build()
@@ -60,10 +60,10 @@ func _card_style() -> StyleBoxFlat:
 	var s := UI.box(UI.PAPER, 0)
 	s.shadow_color = Color(0, 0, 0, 0.28)
 	s.shadow_size = 22
-	s.content_margin_left = 34
-	s.content_margin_right = 34
-	s.content_margin_top = AWNING_H + 14.0
-	s.content_margin_bottom = 40.0 + UI.safe_insets(get_viewport_rect().size).y
+	s.content_margin_left = UI.EDGE
+	s.content_margin_right = UI.EDGE
+	s.content_margin_top = AWNING_H + UI.GAP
+	s.content_margin_bottom = UI.bottom_margin(get_viewport_rect().size)
 	return s
 
 

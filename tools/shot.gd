@@ -1,6 +1,6 @@
 extends SceneTree
 ## Screenshot and smoke-test harness. Drives the player with a tiny script of goals.
-## Usage: godot --rendering-method mobile --script res://tools/shot.gd -- <out_dir> <scenario> [locale] [hand]
+## Usage: godot --fixed-fps 60 --rendering-method mobile --script res://tools/shot.gd -- <out_dir> <scenario> [locale] [hand]
 ## Scenarios: title, title_again, tutorial, overview, late, map, street, machines, ui, order, branch,
 ## place0 .. place3 (the look of each branch), business (the sheet), months (truck, slump, slackers),
 ## rich (the sheet and the upgrades with the big numbers of a late branch)

@@ -88,17 +88,17 @@ func _ready() -> void:
 	add_child(_tap_row)
 	_tap = PanelContainer.new()
 	var st := UI.box(UI.PAPER, 60, UI.INK, 8)
-	st.content_margin_left = 60
-	st.content_margin_right = 70
-	st.content_margin_top = 18
-	st.content_margin_bottom = 26
+	st.content_margin_left = UI.EDGE
+	st.content_margin_right = UI.EDGE + 12
+	st.content_margin_top = UI.GAP
+	st.content_margin_bottom = UI.GAP + 8
 	st.shadow_color = Color(0, 0, 0, 0.3)
 	st.shadow_size = 16
 	st.shadow_offset = Vector2(0, 8)
 	_tap.add_theme_stylebox_override("panel", st)
 	_tap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", UI.GAP)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tap.add_child(row)
 	_hand = UI.icon("hand", 84, 128)
@@ -112,9 +112,10 @@ func _ready() -> void:
 		_tap_row.visible = false
 		_build_picker(vs)
 	var ver := UI.label("v" + str(ProjectSettings.get_setting("application/config/version", "1.0")), 30, Color(1, 1, 1, 0.75), 8, 700)
-	ver.position = Vector2(vs.x - 170, vs.y - 80)
-	ver.size = Vector2(140, 50)
+	ver.size = Vector2(140, 40)
+	ver.position = Vector2(vs.x - UI.EDGE, vs.y - UI.bottom_margin(vs)) - ver.size
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ver.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	add_child(ver)
 	# Entrance.
 	_logo.scale = Vector2(0.2, 0.2)
@@ -141,14 +142,14 @@ func _build_picker(vs: Vector2) -> void:
 	_picker.add_child(q)
 	var sub := UI.label("PICK_HAND_SUB", 36, Color.WHITE, 14, 700)
 	sub.size = Vector2(vs.x, 60)
-	sub.position.y = 74
+	sub.position.y = 80
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_picker.add_child(sub)
-	var w := minf((vs.x - 100.0) * 0.5, 480.0)
+	var w := minf((vs.x - UI.EDGE * 2.0 - UI.GAP) * 0.5, 480.0)
 	for hand in ["left", "right"]:
 		var b := UI.button("", "orange" if hand == "left" else "green", 46, Vector2(w, 300))
 		b.size = Vector2(w, 300)
-		b.position = Vector2(vs.x * 0.5 - w - 14.0 if hand == "left" else vs.x * 0.5 + 14.0, 160)
+		b.position = Vector2(vs.x * 0.5 - w - UI.GAP * 0.5 if hand == "left" else vs.x * 0.5 + UI.GAP * 0.5, 160)
 		_picker.add_child(b)
 		var ic := UI.icon("hand", 150, 220)
 		ic.size = Vector2(150, 150)
@@ -158,7 +159,7 @@ func _build_picker(vs: Vector2) -> void:
 		b.add_child(ic)
 		var l := UI.label("HAND_%s_BIG" % hand.to_upper(), 50, Color.WHITE, 16, 800)
 		l.size = Vector2(w, 80)
-		l.position = Vector2(0, 186)
+		l.position = Vector2(0, 194)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.add_child(l)
 		b.pressed.connect(func():
@@ -170,6 +171,7 @@ func _build_picker(vs: Vector2) -> void:
 
 func _logo_word(text: String, size: int, color: Color, pos: Vector2, rot: float) -> Label:
 	var l := UI.label(text, size, color, 44, 800)
+	l.add_theme_font_override("font", UI.font(800))
 	l.add_theme_color_override("font_shadow_color", Color(0.17, 0.11, 0.09, 0.9))
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 18)
@@ -191,10 +193,10 @@ func _tagline(pos: Vector2) -> Control:
 	holder.rotation = -0.03
 	var p := PanelContainer.new()
 	var st := UI.box(Color("2fb59a"), 40, Color("1f6f60"), 8)
-	st.content_margin_left = 44
-	st.content_margin_right = 44
-	st.content_margin_top = 6
-	st.content_margin_bottom = 14
+	st.content_margin_left = UI.EDGE
+	st.content_margin_right = UI.EDGE
+	st.content_margin_top = 12
+	st.content_margin_bottom = 12 + 8
 	p.add_theme_stylebox_override("panel", st)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(UI.label("TAGLINE", 44, Color.WHITE, 12, 800))

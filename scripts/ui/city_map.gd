@@ -57,15 +57,15 @@ func _tag(d: int) -> Control:
 	var p := PanelContainer.new()
 	var c: Color = Content.BRANCHES[d]["awning"] if open else Color("9aa5b1")
 	var st := UI.box(c, 26, c.darkened(0.28), 7)
-	st.content_margin_left = 18
-	st.content_margin_right = 20
-	st.content_margin_top = 2
-	st.content_margin_bottom = 9
+	st.content_margin_left = UI.GAP_S
+	st.content_margin_right = UI.GAP_S + 4
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6 + 7
 	p.add_theme_stylebox_override("panel", st)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 8)
+	h.add_theme_constant_override("separation", UI.LINE)
 	p.add_child(h)
 	if Game.biz.is_leader(d):
 		h.add_child(UI.icon("crown", 44, 80))
@@ -88,7 +88,7 @@ func _place() -> void:
 		_tiles[d].scale = Vector2.ONE * (1.1 if d == selected else 0.94)
 		var tag := _tags[d]
 		tag.reset_size()
-		tag.position = Vector2(clampf(mid.x - tag.size.x * 0.5, 6.0, size.x - tag.size.x - 6.0), mid.y + 70.0)
+		tag.position = Vector2(clampf(mid.x - tag.size.x * 0.5, UI.GAP_S, size.x - tag.size.x - UI.GAP_S), minf(mid.y + 70.0, size.y - UI.CARD_EDGE - UI.GAP_S - tag.size.y))
 	queue_redraw()
 
 
@@ -102,7 +102,7 @@ func refresh() -> void:
 
 
 func _draw() -> void:
-	var bg := UI.box(Color("bfe6a8"), 40, Color("9ccf82"), 10)
+	var bg := UI.box(Color("bfe6a8"), UI.CARD_RADIUS, Color("9ccf82"), UI.CARD_EDGE)
 	draw_style_box(bg, Rect2(Vector2.ZERO, size))
 	# A river splits the city, two roads tie the neighbourhoods together.
 	var river := PackedVector2Array([Vector2(0.5, 0.0), Vector2(0.56, 0.0), Vector2(0.52, 0.42), Vector2(0.58, 0.7), Vector2(0.55, 0.985),
