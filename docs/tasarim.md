@@ -10,7 +10,7 @@ dört mahallesinde rakip marketleri geçip şehrin bir numarası olmaya çalış
 | Saniyeler | Ürün topla, rafa diz, kasadan parayı al. Seri müşteri bahşişi artırır. |
 | Dakikalar | Yeni raf, tarla, makine ve eleman aç. Kurye siparişi yetiştir, kamyoneti yükle. |
 | Bir ay (4 dakika) | Gelirini gör; kira, elektrik, su ve maaşları öde. Sonraki ayın haberine göre hazırlan. |
-| Bir şube (yaklaşık yarım saat ve üstü) | Dükkânı tamamla, müdüre bırak, yeni mahallede şube aç. |
+| Bir şube (yarım saat ve üstü) | Dükkânı tamamla, müdüre bırak, yeni mahallede şube aç. |
 | Uzun vade | Dört mahallede de %65 paya ulaş: Rosacity senin. |
 
 ## Tek el kuralları

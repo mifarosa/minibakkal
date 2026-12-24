@@ -170,7 +170,7 @@ func test_duties_skip_what_is_missing() -> void:
 	for i in 4:
 		Game.biz.next_duty("stocker_1")
 		seen[Game.biz.person("stocker_1")["duty"]] = true
-	check(not seen.has("delivery") and not seen.has("machines"), "no truck and no machine yet: %s" % seen.keys())
+	check(not seen.has("delivery") and not seen.has("machines"), "no truck and no machine yet: %s" % [seen.keys()])
 	_shop()
 	seen = {}
 	for i in 4:
