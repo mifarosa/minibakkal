@@ -86,6 +86,7 @@ func test_owner_wakes_a_slacker() -> void:
 	main.player.global_position = s.global_position + Vector3(1.0, 0, 0)
 	await frames(4)
 	check(s.state != s.S.SLACKING, "the owner coming by ends it")
+	check_eq(int(Game.stats["nudges"]), 1, "and is counted")
 	s._maybe_slack()
 	check(s.state != s.S.SLACKING, "and it does not start again right away")
 	await _finish()
@@ -171,6 +172,8 @@ func test_many_messages_at_once() -> void:
 	for i in 12:
 		main.hud.show_toast("message %d" % i, "coin")
 	check_eq(main.hud._toasts.get_child_count(), 3, "only the last three messages stay")
+	main.hud.show_toast("message 11", "coin")
+	check_eq(main.hud._toasts.get_child_count(), 3, "nothing is said twice at once")
 	for i in 4:
 		main.hud.banner("LEVEL_UP", "gold")
 	await frames(60)

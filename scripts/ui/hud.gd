@@ -697,8 +697,12 @@ func _place_toasts() -> void:
 
 
 func show_toast(text: String, icon_name: String = "") -> void:
+	for t in _toasts.get_children():
+		if t.get_meta("text") == text and not t.is_queued_for_deletion():
+			return  # it is already being said
 	_place_toasts()
 	var pill := PanelContainer.new()
+	pill.set_meta("text", text)
 	var st := UI.box(Color(0.17, 0.11, 0.09, 0.78), 40)
 	st.content_margin_left = 24
 	st.content_margin_right = 30

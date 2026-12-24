@@ -81,11 +81,11 @@ const NAMES := ["Ayşe", "Mehmet", "Zeynep", "Emre", "Elif", "Can", "Fatma", "Bu
 	"Kerem", "Nazlı", "Oğuz", "Gül", "Tolga", "Sevgi", "Umut", "Pelin", "Cem", "Defne", "Murat", "İpek", "Ozan"]
 
 # ---------------------------------------------------------------- old branches
-const BRANCH_GROSS := 1500.0  # monthly turnover of a branch run by an average manager
+const BRANCH_GROSS := 2600.0  # monthly turnover of a branch run by an average manager
 const BRANCH_BILLS := 0.45  # part of the turnover that goes to rent and bills
 const BRANCH_LEVEL := 0.55  # extra turnover per investment
 const BRANCH_LEVEL_MAX := 4
-const BRANCH_INVEST := 2400.0
+const BRANCH_INVEST := 3600.0
 const BRANCH_INVEST_GROWTH := 1.9
 
 # ---------------------------------------------------------------- Rosacity
@@ -102,5 +102,6 @@ const RIVAL_CAMPAIGN_FLOW := 0.86
 const SHARE_FLOW := Vector2(0.85, 0.75)  # customers: base plus share times this
 const GOALS := [0.35, 0.5, 0.65]  # reaching the last one makes the shop number one
 const GOAL_REWARDS := [150, 500, 1400]
+const CITY_REWARD := 5000  # for being number one in every neighbourhood
 const LEADER_BONUS := 0.1  # permanently better prices where the shop is number one
 const LEADER_FLOOR := 0.5  # a leading branch keeps at least this share

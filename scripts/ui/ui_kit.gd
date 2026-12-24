@@ -22,6 +22,8 @@ const COLORS := {
 	"white": [Color("fffdf8"), Color("d8c8ab")],
 }
 
+const GLYPHS_3D := "0123456789+-/.,%!?:×ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzçğıöşüÇĞİÖŞÜ"
+
 static var _fonts := {}
 static var _theme: Theme
 
@@ -44,13 +46,23 @@ static func font_3d(weight: int = 800) -> Font:
 		var f := FontFile.new()
 		f.data = src.data
 		f.multichannel_signed_distance_field = true
-		f.msdf_pixel_range = 24
-		f.msdf_size = 64
+		f.msdf_pixel_range = 18
+		f.msdf_size = 48
 		var fv := FontVariation.new()
 		fv.base_font = f
 		fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+		_draw_glyphs(fv, f.msdf_size)
 		_fonts[key] = fv
 	return _fonts[key]
+
+
+## Draws all letters and digits into the font's texture right away. Glyphs added later change that texture
+## under labels that are already on screen, which then show white boxes.
+static func _draw_glyphs(f: Font, size: int) -> void:
+	var ts := TextServerManager.get_primary_interface()
+	var rid: RID = f.get_rids()[0]
+	for c in GLYPHS_3D:
+		ts.font_render_range(rid, Vector2i(size, 0), c.unicode_at(0), c.unicode_at(0))
 
 
 static func theme() -> Theme:

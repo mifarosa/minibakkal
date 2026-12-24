@@ -14,6 +14,7 @@ const Content := preload("res://scripts/data/content.gd")
 enum S { IDLE, TO_SOURCE, LOADING, TO_TARGET, UNLOADING, TO_POST, AT_POST, SLACKING }
 
 const NUDGE_DIST := 1.9
+const NUDGE_LESSONS := 2  # until the owner has woken this many, slackers are announced
 const NEXT_SOURCE_DIST := 9.0  # how far a detour to a second bed may be
 const CASHIER_SLACK_EVERY := 14.0  # seconds between two chances of a cashier dozing off
 
@@ -145,6 +146,8 @@ func _maybe_slack() -> void:
 	at_post = false
 	job = {}
 	_bubble.show_want("zzz", 1, false)
+	if int(Game.stats.get("nudges", 0)) < NUDGE_LESSONS:
+		Game.toast.emit(tr("SLACK_HINT") % Game.biz.person(id)["name"], "zzz")
 
 
 func _slack(delta: float) -> void:
@@ -163,6 +166,7 @@ func wake(caught: bool) -> void:
 	if state == S.SLACKING:
 		state = S.TO_POST if role == "cashier" else S.IDLE
 	if caught:
+		Game.stats["nudges"] = int(Game.stats.get("nudges", 0)) + 1
 		_awake_until = Game.now() + City.NUDGE_SECONDS
 		person.hop()
 		main.fx.float_text(global_position + Vector3(0, 2.7, 0), tr("BACK_TO_WORK"), Color("ffd23f"), 62)

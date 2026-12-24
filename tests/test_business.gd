@@ -235,6 +235,19 @@ func test_goals_and_leadership() -> void:
 	check(Game.biz.share() >= City.LEADER_FLOOR - 0.001, "a leader never falls all the way back")
 
 
+func test_the_whole_city_can_be_won() -> void:
+	_shop()
+	var won := []
+	Game.biz.city_won.connect(func(r: int): won.append(r))
+	for d in Content.BRANCHES.size():
+		check(won.is_empty(), "not before the last neighbourhood")
+		Game.biz._add_share(d, 0.8)
+	check_eq(won.size(), 1, "number one everywhere wins the city, once")
+	check(Game.biz.leads_city(), "and it is remembered")
+	Game.biz._add_share(0, 0.1)
+	check_eq(won.size(), 1, "it is not paid twice")
+
+
 func test_truck_pays_more_than_its_fuel() -> void:
 	_shop()
 	for month in 30:

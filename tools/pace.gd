@@ -5,6 +5,7 @@ extends SceneTree
 ## Usage: godot --headless --fixed-fps 60 --script res://tools/pace.gd -- [minutes] [upgrades on|off] [boost on|off] [branches] [seed]
 
 const Content := preload("res://scripts/data/content.gd")
+const City := preload("res://scripts/data/city.gd")
 const Bot := preload("res://tools/bot.gd")
 const GIFT_SCRIPT := "res://scripts/stations/gift.gd"  # not preloaded: it needs the autoloads
 
@@ -377,6 +378,10 @@ func _manage() -> void:
 		var p: Dictionary = biz.staff_member(id)
 		if int(p["effort"]) <= 2 and game.money > biz.bonus_cost(p) * 2:
 			biz.give_bonus(id)
+	for i in biz.branches.size():
+		if int(biz.branches[i]["level"]) < City.BRANCH_LEVEL_MAX and biz.invest_cost(biz.branches[i]) * 2 < _free_money():
+			_log("invest", "branch %d" % i)
+			biz.invest(i)
 	if biz.can_campaign() and biz.campaign_cost() * 5 < game.money:
 		biz.start_campaign()
 	biz.policy = "cheap" if biz.climate == "slump" else "fair"

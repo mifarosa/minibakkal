@@ -436,7 +436,7 @@ func _city() -> void:
 	var head := _row(c)
 	head.add_child(UI.text(Content.BRANCHES[d]["name"], 44, UI.TEXT, 800))
 	_filler(head)
-	var city := UI.text(tr("CITY_SHARE") % roundi(biz.city_share() * 100.0), 30, UI.TEXT_SOFT, 700)
+	var city := UI.text(tr("CITY_ALL") if biz.leads_city() else tr("CITY_SHARE") % roundi(biz.city_share() * 100.0), 30, UI.TEXT_SOFT, 700)
 	city.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(city)
 	if not here and not biz.districts.has(d):

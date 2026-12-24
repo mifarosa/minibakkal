@@ -11,6 +11,7 @@ signal bills_near(amount: int)
 signal news(key: String, icon: String, good: bool)  # announced on the screen
 signal person_changed(id: String)  # somebody was hired, trained or got another duty
 signal goal_reached(district: int, goal: int, reward: int)
+signal city_won(reward)  # number one in all of Rosacity
 
 var game: Node
 
@@ -533,6 +534,11 @@ func is_leader(d: int) -> bool:
 	return districts.has(d) and int(districts[d]["goals"]) >= City.GOALS.size()
 
 
+## Number one in every neighbourhood: the big goal of the game.
+func leads_city() -> bool:
+	return range(Content.BRANCHES.size()).all(func(d): return is_leader(d))
+
+
 ## The next share to reach in a neighbourhood (the last goal once all are done).
 func next_goal(d: int) -> float:
 	return City.GOALS[mini(int(_district(d)["goals"]), City.GOALS.size() - 1)]
@@ -558,6 +564,10 @@ func _add_share(d: int, amount: float) -> void:
 		var reward: int = game.nice_cost(City.GOAL_REWARDS[g] * game.branch_income_mult())
 		game.add_money(reward, "other")
 		goal_reached.emit(d, g, reward)
+		if is_leader(d) and leads_city():
+			var prize: int = game.nice_cost(City.CITY_REWARD * game.branch_income_mult())
+			game.add_money(prize, "other")
+			city_won.emit(prize)
 
 
 ## Once a month the rivals win some people back, now and then with a campaign of their own.

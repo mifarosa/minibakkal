@@ -304,6 +304,8 @@ func complete_pad(pad) -> void:
 	var name_text := I18n.step_name(step)
 	if step["kind"] == "staff":
 		hud.show_toast(tr("HIRED") % name_text, "person")
+	elif step["kind"] == "van":
+		hud.banner(name_text, "blue", "FEATURE_VAN", "van")
 	else:
 		hud.show_toast(tr("UNLOCKED") % name_text, "star")
 	get_tree().create_timer(0.6).timeout.connect(func(): _refresh_pads(true))
@@ -537,6 +539,7 @@ func _connect_business() -> void:
 	biz.bills_near.connect(func(amount: int): hud.show_toast(tr("BILLS_NEAR") % UI.short_number(amount), "calendar"))
 	biz.news.connect(_on_news)
 	biz.goal_reached.connect(_on_goal_reached)
+	biz.city_won.connect(_on_city_won)
 
 
 func _on_month_closed(report: Dictionary) -> void:
@@ -575,6 +578,13 @@ func _on_goal_reached(d: int, goal: int, reward: int) -> void:
 	else:
 		hud.banner(tr("GOAL_SHARE") % roundi(Business.City.GOALS[goal] * 100.0), "blue", tr("GOAL_REWARD") % UI.short_number(reward), "city")
 		Sfx.play("sparkle", 1.0, -2.0)
+
+
+func _on_city_won(reward: int) -> void:
+	hud.banner("CITY_WON", "gold", tr("GOAL_REWARD") % UI.short_number(reward), "city")
+	fx.confetti(player.global_position + Vector3(0, 2.6, 0), 120, 10.0)
+	Sfx.play("levelup", 0.9, 0.0)
+	Game.vibrate(80)
 
 
 # ---------------------------------------------------------------- new branch
