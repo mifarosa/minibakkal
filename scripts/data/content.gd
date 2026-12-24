@@ -99,7 +99,8 @@ const ORDER_GAP := Vector2(45.0, 75.0)  # seconds between two couriers
 # prices and costs grow, and every branch leaves a permanent bonus.
 const BRANCH_COST := 6000
 const BRANCH_INCOME := 1.6  # price factor per branch
-const BRANCH_COST_GROWTH := 1.82  # cost factor per branch
+const BRANCH_COST_GROWTH := 1.82  # cost factor per branch, for what is bought once
+const BRANCH_BILL_GROWTH := 1.66  # rent, energy and wages: close to the prices, or late shops only lose
 const BRANCH_SPEED := 0.03  # permanent walking speed bonus per branch
 const BRANCH_PERK_MAX := 5  # branches that still add to speed and basket size
 # Look of each branch; the list repeats after the last one.

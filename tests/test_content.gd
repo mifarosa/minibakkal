@@ -7,6 +7,7 @@ const Producer := preload("res://scripts/stations/producer.gd")
 const Shelf := preload("res://scripts/stations/shelf.gd")
 const Machine := preload("res://scripts/stations/machine.gd")
 const Register := preload("res://scripts/stations/register.gd")
+const UI := preload("res://scripts/ui/ui_kit.gd")
 
 
 func test_chain_ids_and_requirements() -> void:
@@ -130,3 +131,15 @@ func test_upgrades_are_well_formed() -> void:
 		for k in ["name", "desc", "icon", "base", "growth", "max", "color"]:
 			check(u.has(k), "upgrade %s lacks %s" % [id, k])
 		check(float(u["growth"]) > 1.0, "upgrade %s must get pricier" % id)
+
+
+func test_big_numbers_stay_short() -> void:
+	var old := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	for c in [[950, "950"], [9999, "9,999"], [12340, "12.3K"], [120000, "120K"], [999960, "1M"], [1500000, "1.5M"], [11580000, "11.58M"],
+			[134500000, "134.5M"], [1987654321, "1.99B"], [-2500000000, "-2.5B"], [7300000000000, "7.3T"]]:
+		check_eq(UI.short_number(c[0]), c[1], "%d in English" % c[0])
+	TranslationServer.set_locale("tr")
+	check_eq(UI.short_number(1987654321), "1,99Mr", "a billion in Turkish")
+	check_eq(UI.short_number(12340), "12,3K", "thousands in Turkish")
+	TranslationServer.set_locale(old)

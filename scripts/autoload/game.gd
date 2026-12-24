@@ -379,6 +379,10 @@ func branch_cost_mult() -> float:
 	return pow(Content.BRANCH_COST_GROWTH, branch)
 
 
+func branch_bill_mult() -> float:
+	return pow(Content.BRANCH_BILL_GROWTH, branch)
+
+
 func branch_cost() -> int:
 	return nice_cost(Content.BRANCH_COST * branch_cost_mult())
 

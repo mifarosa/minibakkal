@@ -306,14 +306,16 @@ static func short_number(v: int) -> String:
 	var a := absi(v)
 	if a < 10_000:
 		return grouped(v)
-	var s: String
-	if a >= 1_000_000:
-		s = ("%.2fM" % (a / 1_000_000.0)).replace(".00M", "M")
-	else:
-		s = ("%.1fK" % (a / 1000.0)).replace(".0K", "K")
-	if not _english_numbers():
-		s = s.replace(".", ",")
-	return ("-" if v < 0 else "") + s
+	var english := _english_numbers()
+	var units := ["K", "M", "B" if english else "Mr", "T"]
+	var n := a / 1000.0
+	var u := 0
+	while n >= 999.95 and u < units.size() - 1:
+		n /= 1000.0
+		u += 1
+	# Three or four digits are enough to compare prices.
+	var s := ("%.2f" % n).trim_suffix("0").trim_suffix(".0") if u > 0 and n < 99.995 else ("%.1f" % n).trim_suffix(".0")
+	return ("-" if v < 0 else "") + (s if english else s.replace(".", ",")) + units[u]
 
 
 static func time_text(seconds: float) -> String:

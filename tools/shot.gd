@@ -2,14 +2,15 @@ extends SceneTree
 ## Screenshot and smoke-test harness. Drives the player with a tiny script of goals.
 ## Usage: godot --rendering-method mobile --script res://tools/shot.gd -- <out_dir> <scenario> [locale] [hand]
 ## Scenarios: title, title_again, tutorial, overview, late, map, street, machines, ui, order, branch,
-## place0 .. place3 (the look of each branch), business (the sheet), months (truck, slump, slackers)
+## place0 .. place3 (the look of each branch), business (the sheet), months (truck, slump, slackers),
+## rich (the sheet and the upgrades with the big numbers of a late branch)
 
 var main: Node
 var game: Node
 var out_dir := "user://shots"
 var scenario := "tutorial"
 var frame := 0
-var steps: Array = []  # each: {"goto": Vector3 or Callable, "until": Callable, "shot": String, "max": int}
+var steps: Array = []  # each: {"goto": Vector3 or Callable, "until": Callable, "shot": String, "max": int, "draw": frames drawn before the shot}
 var _step_i := 0
 var _step_frames := 0
 var _bot: RefCounted
@@ -32,12 +33,12 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
 	game._new_game()
-	if scenario in ["late", "map", "street", "machines", "order", "branch", "business", "months"] or scenario.begins_with("place"):
+	if scenario in ["late", "map", "street", "machines", "order", "branch", "business", "months", "rich"] or scenario.begins_with("place"):
 		_prepare_late_game()
 	if scenario.begins_with("place"):
 		game.branch = int(scenario.trim_prefix("place"))
 		game.save_game()
-	if scenario in ["business", "months"]:
+	if scenario in ["business", "months", "rich"]:
 		_prepare_business()
 	if scenario == "branch":
 		game.money = 9000
@@ -70,6 +71,15 @@ func _prepare_business() -> void:
 	biz.districts[0] = {"share": 0.68, "goals": 3}
 	biz.districts[1] = {"share": 0.31, "goals": 0}
 	game.money = 3400
+	if scenario == "rich":
+		game.branch = 21
+		biz.branches[0]["index"] = 20
+		biz.districts = {0: {"share": 0.68, "goals": 3}, 1: {"share": 0.31, "goals": 0}}
+		for b in [biz.last_report, biz.books]:
+			for l in b:
+				if l != "month":
+					b[l] = int(b[l] * game.branch_income_mult())
+		game.money = 1_987_654_321
 	game.save_game()
 
 
@@ -139,13 +149,27 @@ func _setup_steps() -> void:
 					p._refresh(true)},
 				{"wait": 30, "shot": "biz_hire"},
 				{"do": func(): main.hud.modal_layer.get_child(0)._show_tab("city")},
-				{"wait": 40, "shot": "biz_city"},
+				{"wait": 40, "draw": 30, "shot": "biz_city"},
 				{"do": func():
 					var p = main.hud.modal_layer.get_child(0)
 					p._map.selected = 0
 					p._map._place()
 					p._map.picked.emit(0)},
 				{"wait": 30, "shot": "biz_branch"},
+			]
+		"rich":
+			steps = [
+				{"wait": 60, "shot": "rich_shop"},
+				{"do": func(): main.hud.open_upgrades()},
+				{"wait": 45, "shot": "rich_upgrades"},
+				{"do": func(): main.hud.close_top_panel()},
+				{"wait": 45},
+				{"do": func(): main.hud.open_business("books")},
+				{"wait": 45, "shot": "rich_books"},
+				{"do": func(): main.hud.modal_layer.get_child(0)._show_tab("team")},
+				{"wait": 30, "shot": "rich_team"},
+				{"do": func(): main.hud.modal_layer.get_child(0)._show_tab("city")},
+				{"wait": 40, "draw": 30, "shot": "rich_city"},
 			]
 		"months":
 			steps = [
@@ -279,7 +303,7 @@ func _process(_delta: float) -> bool:
 	_step_frames += 1
 	# Drawing is slow without a GPU: only render the few frames around a screenshot.
 	var shot_frame := int(st.get("shot_at", st.get("wait", 0) if st.has("shot") else 0))
-	RenderingServer.render_loop_enabled = shot_frame > 0 and absi(shot_frame - _step_frames) <= 3
+	RenderingServer.render_loop_enabled = shot_frame > 0 and absi(shot_frame - _step_frames) <= int(st.get("draw", 3))
 	var done := false
 	if st.has("do"):
 		(st["do"] as Callable).call()

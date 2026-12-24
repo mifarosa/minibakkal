@@ -27,11 +27,14 @@ maaş, benzin, reklam. İlk ay ödeme yok. 24. günden sonra takvim kırmızıya
 **Borç.** Para yetmezse fatura borca yazılır, kazancın yarısı borca gider ve elemanlar yavaşlar.
 Borç en fazla iki aylık fatura kadar büyür; oyun hiçbir zaman kilitlenmez.
 
+**Şubeler ilerledikçe.** Fiyatlar şube başına 1,6, faturalar 1,66, bir kez alınan her şey 1,82 kat artar.
+Böylece her yeni dükkân biraz daha zordur ama hiçbirinde faturalar satışı yutmaz.
+
 **Kriz ve bolluk.** Üçüncü aydan sonra gelebilir ve bir ay önceden haber verilir. Krizde müşteri
 azalır, sepet küçülür, bazıları yalnızca bakıp çıkar. Ucuz fiyat krizde müşteriyi geri getirir.
 
 **Dışarı götür.** Kamyonet her üründen alır, şehirde raf fiyatının 1,35 katına satar, benzin parasını düşer.
-Benzin fiyatı her ay oynar. Şoförün hızı ve yükleme becerisi seferi etkiler.
+Benzin fiyatı her ay oynar, ama ileri şubelerde de seferin kazancından hızlı artmaz. Şoförün hızı ve yükleme becerisi seferi etkiler.
 
 ## Ekip
 
@@ -46,6 +49,7 @@ Herkesin iki becerisi ve bir gayreti var (1-5). Maaş beceriye göre değişir.
 
 Kasiyer, reyon görevlileri ve şoför tuttukça dükkân kendi kendine döner. Şube değiştirince en iyi eleman
 eski dükkâna müdür olur. O şube her ay kâr ya da zarar yazar; büyütülebilir, müdürü değiştirilebilir.
+Büyütmenin bedeli şubenin fiyatlarıyla artar; her şubede ilk adım yaklaşık 5, son adım 16 ayda geri döner.
 Kurye siparişi, müşteri serisi ve kaytaranı kaldırmak oyuncunun kendi işi olarak kalır.
 
 ## Rosacity
@@ -61,6 +65,9 @@ Memnun müşteri payını artırır, kızan müşteri rakibe gider. Rakip her ay
 kampanya yapar. Sen de fiyat politikanı seçer, ayda bir el ilanı dağıtırsın. %35, %50 ve %65 ödüllüdür;
 %65'te birinci olursun ve o mahallede fiyatların kalıcı olarak %10 artar.
 
+Fiyat politikası bir tercih, tek doğrusu yok: yüksek fiyat dükkânı biraz daha çabuk büyütür, ucuz fiyat
+mahalleyi daha çabuk kazandırır ve krizde müşteri getirir.
+
 ## Sayılar nerede
 
 - `scripts/data/content.gd`: ürünler, açılacak yerler, geliştirmeler, siparişler, şubeler
@@ -72,4 +79,13 @@ kampanya yapar. Sen de fiyat politikanı seçer, ayda bir el ilanı dağıtırs�
 godot --headless --fixed-fps 60 --script res://tools/pace.gd -- 60 on on 1 1
 ```
 
-Sırasıyla: dakika sınırı, geliştirme al, takviye kullan, şube sayısı, rastgelelik tohumu.
+Sırasıyla: dakika sınırı, geliştirme al, takviye kullan, şube sayısı, rastgelelik tohumu. Sonuna eklenebilenler:
+`start=6` (ileri bir şubeden başla), `style=casual` ya da `style=away` (yavaş oynayan, bırakıp giden oyuncu),
+`policy=cheap`, `campaign=off`.
+
+- `tools/soak.gd`: rastgele parmaklarla oynayan dayanıklılık testi. Kaydedip yükler, şube açar, her düğmeye
+  basar ve sürekli kuralları denetler (dakika, tohum, `new` ya da `full`):
+
+```bash
+godot --headless --fixed-fps 60 --script res://tools/soak.gd -- 10 1 full
+```

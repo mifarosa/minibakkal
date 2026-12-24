@@ -1,12 +1,14 @@
 extends SceneTree
-## Loads every script under res://scripts to surface parse errors.
+## Loads every script of the game, the tests and the tools to surface parse errors.
 func _initialize() -> void:
 	var paths := []
-	_scan("res://scripts", paths)
+	for dir in ["res://scripts", "res://tests", "res://tools"]:
+		_scan(dir, paths)
 	var bad := 0
 	for p in paths:
-		var s = load(p)
-		if s == null:
+		var s: GDScript = load(p)
+		# A script with an error is still loaded, but nothing can be made from it.
+		if s == null or not s.can_instantiate():
 			bad += 1
 			print("FAILED: ", p)
 	print("checked %d scripts, %d failed" % [paths.size(), bad])

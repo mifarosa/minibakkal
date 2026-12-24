@@ -105,7 +105,7 @@ func size() -> float:
 func bills() -> Dictionary:
 	if month <= 1:
 		return {}
-	var k: float = game.branch_cost_mult()
+	var k: float = game.branch_bill_mult()
 	var power := 0.0
 	var water := 0.0
 	for s in Content.CHAIN:
@@ -222,7 +222,7 @@ func price_mult() -> float:
 # ---------------------------------------------------------------- campaigns
 
 func campaign_cost() -> int:
-	return game.nice_cost(City.CAMPAIGN_COST * (0.5 + 0.4 * game.stage()) * game.branch_cost_mult())
+	return game.nice_cost(City.CAMPAIGN_COST * (0.5 + 0.4 * game.stage()) * game.branch_income_mult())
 
 
 func can_campaign() -> bool:
@@ -298,7 +298,7 @@ func points_of(p: Dictionary) -> int:
 func wage(p: Dictionary) -> int:
 	var skill := 0.4 + 0.2 * points_of(p) / 3.0
 	var grown := City.WAGE_GROWTH.x + City.WAGE_GROWTH.y * pow(size(), City.WAGE_CURVE) if p["role"] != "manager" else 1.0
-	return maxi(1, roundi(float(City.WAGES[p["role"]]) * skill * grown * game.branch_cost_mult()))
+	return maxi(1, roundi(float(City.WAGES[p["role"]]) * skill * grown * game.branch_bill_mult()))
 
 
 ## Walking, scanning or driving speed of an employee (1 = average).
@@ -481,7 +481,7 @@ func branch_forecast(b: Dictionary) -> Dictionary:
 	if is_leader(d):
 		gross *= 1.0 + City.LEADER_BONUS
 	var costs := base * City.BRANCH_BILLS * (1.15 - 0.05 * int(m["s2"]))
-	costs += wage(m) * pow(Content.BRANCH_COST_GROWTH, int(b["index"]) - game.branch)
+	costs += wage(m) * pow(Content.BRANCH_BILL_GROWTH, int(b["index"]) - game.branch)
 	return {"income": roundi(gross), "expense": roundi(costs)}
 
 

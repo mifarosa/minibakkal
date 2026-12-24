@@ -275,6 +275,10 @@ func test_choices_pay_back_in_every_branch() -> void:
 			var gain: int = (int(then["income"]) - int(then["expense"])) - (int(now["income"]) - int(now["expense"]))
 			check(gain > 0 and cost < gain * 20, "branch %d, step %d is worth it: %d for %d a month" % [n, level + 1, cost, gain])
 		Game.branch = n
+		Game.biz.month = 5
+		var month_sales: float = 13000.0 * Game.branch_income_mult()  # a full shop, from tools/pace.gd
+		check(Game.biz.bills_total() < month_sales * 0.55, "branch %d: a full shop earns its bills (%d)" % [n, Game.biz.bills_total()])
+		check(Game.biz.campaign_cost() < month_sales * 0.1, "branch %d: a campaign costs less than it brings" % n)
 		Game.biz.fuel_price = City.FUEL_RANGE.y
 		var load_up := []
 		load_up.resize(Game.biz.van_capacity())

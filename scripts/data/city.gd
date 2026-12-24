@@ -1,7 +1,7 @@
 extends RefCounted
 ## Balance data for the business side: the calendar, bills, the economy, staff and Rosacity.
-## Amounts are for the first shop; Game scales them by the cost factor of the branch, or by its price
-## factor where a choice has to stay worth it in every branch.
+## Amounts are for the first shop. In later branches bills and wages grow by BRANCH_BILL_GROWTH; what
+## the player may choose (fuel, campaigns, investments) follows the prices, so it stays worth it.
 
 # ---------------------------------------------------------------- calendar and bills
 const MONTH_SECONDS := 240.0  # one month of play, shown as 30 days
