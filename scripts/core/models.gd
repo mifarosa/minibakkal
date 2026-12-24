@@ -37,6 +37,7 @@ const TIRE := Color("2a2a30")
 const CHEESE := Color("ffcc3d")
 const COPPER := Color("e08a4e")
 const GLOW := Color("fff3b0")
+const HAIR_CONTRAST := 0.3  # hair closer to the skin than this looks like no hair at all
 const SKIN_TONES := [Color("ffd7b5"), Color("f1c27d"), Color("e0ac69"), Color("c68642"), Color("8d5524")]
 
 # Heights used to stack items on top of each other.
@@ -1184,11 +1185,25 @@ static func _gift() -> Array:
 # key: "torso:<shirt>:<hair color>:<hair style>:<skin>:<accessory>"
 
 static func person_keys(shirt: Color, hair: Color, style: String, skin: Color, accessory := "", pants := Color("3b4a6b")) -> Dictionary:
+	if style not in ["cap", "helmet"]:
+		hair = _readable_hair(hair, skin)
 	return {
 		"torso": "torso:%s:%s:%s:%s:%s" % [shirt.to_html(false), hair.to_html(false), style, skin.to_html(false), accessory],
 		"arm": "arm:%s:%s" % [shirt.to_html(false), skin.to_html(false)],
 		"leg": "leg:%s" % pants.to_html(false),
 	}
+
+
+## Hair in the color of the skin would leave a face without a frame.
+static func _readable_hair(hair: Color, skin: Color) -> Color:
+	for c in [hair, Color("6b4226"), Color("2b1d16")]:
+		if color_gap(c, skin) >= HAIR_CONTRAST:
+			return c
+	return hair
+
+
+static func color_gap(a: Color, b: Color) -> float:
+	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
 
 
 ## All body parts of a person assembled in their rest pose (used for icons).

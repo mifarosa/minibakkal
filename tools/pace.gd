@@ -2,7 +2,10 @@ extends SceneTree
 ## Pacing simulator. Plays a fresh game headless with a greedy, human-like brain and prints when
 ## every unlock, level-up and upgrade happens, plus how much time was spent waiting around. It also
 ## keeps the books: bills, slumps and debts of every month, and it opens new branches.
-## Usage: godot --headless --fixed-fps 60 --script res://tools/pace.gd -- [minutes] [upgrades on|off] [boost on|off] [branches] [seed]
+## Usage: godot --headless --fixed-fps 60 --script res://tools/pace.gd -- [minutes] [upgrades on|off] [boost on|off] [branches] [seed] [options]
+## Options: start=N begins in branch N with the older ones under managers; style=casual plays slowly and
+## leaves the business alone; style=away stops playing from minute 12 to 32, bills or not;
+## policy=cheap|fair|premium keeps one price level; campaign=off never advertises.
 
 const Content := preload("res://scripts/data/content.gd")
 const City := preload("res://scripts/data/city.gd")
@@ -18,6 +21,11 @@ var use_boost := false
 var branches := 1  # shops to finish before the run ends
 var opened_at := 0.0  # when the current shop was opened
 var months := []
+var style := "keen"
+var policy := ""
+var campaigns := true
+var start := 0  # branch to begin in
+var _rest := 0.0  # a casual player looks around between two jobs
 var t := 0.0
 var task := {}
 var events := []
@@ -41,6 +49,15 @@ func _initialize() -> void:
 		branches = int(args[3])
 	if args.size() > 4:
 		seed(int(args[4]))
+	for i in range(5, args.size()):
+		if args[i].begins_with("start="):
+			start = int(args[i].get_slice("=", 1))
+		elif args[i].begins_with("style="):
+			style = args[i].get_slice("=", 1)
+		elif args[i].begins_with("policy="):
+			policy = args[i].get_slice("=", 1)
+		elif args[i] == "campaign=off":
+			campaigns = false
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
 	game.sim_time = Time.get_unix_time_from_system()
@@ -58,6 +75,13 @@ func _initialize() -> void:
 
 func _process(delta: float) -> bool:
 	game.sim_time += delta
+	if start > 0:
+		# Only now: the autoloads load their own state after _initialize.
+		_skip_to_branch(start)
+		start = 0
+		game.skip_title_once = true
+		reload_current_scene()
+		return false
 	if not is_instance_valid(main):
 		main = current_scene  # a new branch reloads the scene
 		bot = null
@@ -81,8 +105,29 @@ func _process(delta: float) -> bool:
 		_done = true
 		quit(0)
 		return false
+	if style == "away" and t > 720.0 and t < 1920.0:
+		bot.stop()
+		for c in main.hud.modal_layer.get_children():
+			if c.has_method("close"):
+				c.close()
+		return false
 	_think(delta)
 	return false
+
+
+## A player who has already finished `n` shops the normal way.
+func _skip_to_branch(n: int) -> void:
+	var biz = game.biz
+	for b in n:
+		game.branch = b
+		biz.leave_branch()
+		biz.branches[b]["manager"]["effort"] = 4
+		biz._add_share(b % Content.BRANCHES.size(), 0.3)
+	game.branch = n
+	game.level = 12 + 3 * n
+	game.quest_index = Content.TUTORIAL.size()
+	game.stats["served"] = 400 * n
+	biz.month = 2 + 6 * n
 
 
 # ---------------------------------------------------------------- brain
@@ -107,7 +152,13 @@ func _think(delta: float) -> void:
 		_maybe_upgrade()
 	_manage()
 	_task_t += delta
+	if style == "casual" and _rest > 0.0:
+		_rest -= delta
+		bot.stop()
+		return
 	if task.is_empty() or _task_finished(delta):
+		if style == "casual":
+			_rest = randf_range(0.5, 2.5) if randf() < 0.9 else 12.0
 		task = _choose_task()
 		_task_t = 0.0
 		_hold_t = 0.0
@@ -130,7 +181,7 @@ func _choose_task() -> Dictionary:
 	var reg = main.register
 	if reg.cashier == null and _queue_ready(reg):
 		return {"kind": "serve"}
-	if main.courier.is_waiting():
+	if main.courier.is_waiting() and style != "casual":
 		var o := _order_task()
 		if not o.is_empty():
 			return o
@@ -368,7 +419,7 @@ func _truck_job() -> Dictionary:
 
 ## What a sensible owner does in the business sheet: bonuses for slackers, a campaign when it is cheap.
 func _manage() -> void:
-	if Engine.get_process_frames() % 120 != 0:
+	if style == "casual" or Engine.get_process_frames() % 120 != 0:
 		return
 	var biz = game.biz
 	var ids: Array = biz.team.keys()
@@ -382,9 +433,9 @@ func _manage() -> void:
 		if int(biz.branches[i]["level"]) < City.BRANCH_LEVEL_MAX and biz.invest_cost(biz.branches[i]) * 2 < _free_money():
 			_log("invest", "branch %d" % i)
 			biz.invest(i)
-	if biz.can_campaign() and biz.campaign_cost() * 5 < game.money:
+	if campaigns and biz.can_campaign() and biz.campaign_cost() * 5 < game.money:
 		biz.start_campaign()
-	biz.policy = "cheap" if biz.climate == "slump" else "fair"
+	biz.policy = policy if policy != "" else ("cheap" if biz.climate == "slump" else "fair")
 	if biz.team.has("stocker_3") and biz.person("stocker_3")["duty"] == "auto":
 		biz.person("stocker_3")["duty"] = "delivery"
 

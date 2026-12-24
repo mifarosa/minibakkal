@@ -147,11 +147,13 @@ static func button_box(color_name: String, pressed: bool, radius: int = 34) -> S
 static func style_button(b: Button, color_name: String, radius: int = 34) -> void:
 	var normal := button_box(color_name, false, radius)
 	var pressed := button_box(color_name, true, radius)
+	var dis := button_box("grey", false, radius)
+	for st in [normal, pressed, dis]:
+		st.content_margin_left += float(b.get_meta("icon_room", 0.0))
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", normal)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("pressed", pressed)
-	var dis := button_box("grey", false, radius)
 	b.add_theme_stylebox_override("disabled", dis)
 	# White text does not read on a white button.
 	var dark := color_name == "white"
@@ -161,6 +163,8 @@ static func style_button(b: Button, color_name: String, radius: int = 34) -> voi
 
 
 # ---------------------------------------------------------------- widgets
+
+const BUTTON_ICON_GAP := 12.0
 
 static func label(text: String, size: int = 40, color := Color.WHITE, outline: int = 12, weight: int = 700) -> Label:
 	var l := Label.new()
@@ -197,13 +201,43 @@ static func button(t: String, color_name := "green", font_size: int = 46, min_si
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", font_size)
 	b.add_theme_font_override("font", font(800))
+	set_button_icon(b, icon_name, int(font_size * 1.2))
 	style_button(b, color_name)
 	if icon_name != "":
-		b.icon = Icons.tex(icon_name, 72)
-		b.expand_icon = false
-		b.add_theme_constant_override("icon_max_width", int(font_size * 1.2))
+		b.draw.connect(_draw_button_icon.bind(b))
 	add_press_feedback(b)
 	return b
+
+
+## The icon of a button with text. Button would put it at the far edge of a wide button; this one
+## stands right before the text. Takes effect with the next style_button().
+static func set_button_icon(b: Button, icon_name: String, width: int) -> void:
+	b.set_meta("icon_name", icon_name)
+	b.set_meta("icon_width", width)
+	b.set_meta("icon_room", width + BUTTON_ICON_GAP if icon_name != "" else 0.0)
+
+
+static func _draw_button_icon(b: Button) -> void:
+	var icon_name: String = b.get_meta("icon_name", "")
+	if icon_name == "":
+		return
+	var w: float = b.get_meta("icon_width")
+	var st := b.get_theme_stylebox("pressed" if b.get_draw_mode() == BaseButton.DRAW_PRESSED else "normal")
+	var text_w := b.get_theme_font("font").get_string_size(b.atr(b.text), HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+	var from := Vector2(st.content_margin_left, st.content_margin_top)
+	var room := b.size - from - Vector2(st.content_margin_right, st.content_margin_bottom)
+	var x := from.x + maxf(0.0, (room.x - text_w) * 0.5) - BUTTON_ICON_GAP - w
+	b.draw_texture_rect(Icons.tex(icon_name, 72), Rect2(x, from.y + (room.y - w) * 0.5, w, w), false)
+
+
+## Text over a thin bar; the line is higher than the bar, so it has to grow both ways to be centered.
+static func bar_label(text: String, size: int = 28) -> Label:
+	var l := label(text, size, Color.WHITE, 9, 800)
+	l.grow_vertical = Control.GROW_DIRECTION_BOTH
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
 
 
 ## Round icon-only button (HUD side buttons).

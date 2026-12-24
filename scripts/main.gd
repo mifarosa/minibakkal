@@ -34,6 +34,7 @@ const CAM_SIZE := 13.5
 const CAM_BOUNDS := Rect2(-14.0, -14.5, 34.0, 19.5)
 const CAM_LIFT := 1.1  # shows the player a bit above the middle, away from the thumb
 const TAP_REACH := 110.0  # how far (UI units) a tap may miss the picture of a station
+const LESSON_WAIT := 4.0  # seconds until a finished step of the tutorial moves on by itself
 const BACK_WINDOW := 2500  # msec in which a second "back" quits the game
 
 var nav: Nav
@@ -49,6 +50,7 @@ var stations := {}  # chain id -> station node
 var pads := {}  # chain id -> pad
 var staff: Array = []
 var customers: Array = []
+var _lesson_t := 0.0  # seconds since a step of the tutorial was finished
 var playing := false
 var skip_title := false  # tests start the game directly
 
@@ -385,7 +387,7 @@ func _spawn_logic(delta: float) -> void:
 	_spawn_t -= delta
 	var alive := 0
 	for c in customers:
-		if is_instance_valid(c) and c.is_shopping():
+		if c.is_shopping():
 			alive += 1
 	if _spawn_t <= 0.0 and alive < max_c:
 		_spawn_t = interval * randf_range(0.75, 1.25)
@@ -403,11 +405,11 @@ func _spawn_customer(tutorial: bool) -> void:
 	c.setup(self, list, vip, randf() < 0.5, tutorial)
 	add_child(c)
 	customers.append(c)
+	c.tree_exited.connect(func(): customers.erase(c))
 	_first_customer = true
 	if vip:
 		hud.show_toast(tr("VIP_ARRIVED"), "crown")
 		Sfx.play("sparkle", 1.3, -6.0)
-	customers = customers.filter(func(x): return is_instance_valid(x))
 
 
 func _shopping_list(vip: bool) -> Array:
@@ -512,6 +514,18 @@ func claim_quest() -> void:
 	hud.quest_swap_anim()
 	if Game.quest_index == Content.TUTORIAL.size() - 1:
 		_refresh_pads(true)
+
+
+## The first steps bring the customers and the pads, so they must not wait for ever for a tap on the
+## quest card.
+func _finish_lesson(delta: float) -> void:
+	if Game.quest_index >= Content.TUTORIAL.size() or not Game.quest_complete():
+		_lesson_t = 0.0
+		return
+	_lesson_t += delta
+	if _lesson_t > LESSON_WAIT:
+		_lesson_t = 0.0
+		claim_quest()
 
 
 func _on_level_up(level: int, reward: int) -> void:
@@ -931,6 +945,7 @@ func _process(delta: float) -> void:
 		return
 	Game.biz.tick(delta)
 	_spawn_logic(delta)
+	_finish_lesson(delta)
 	_events(delta)
 	_update_guide(delta)
 	if _hint_shown and player.moved_time() > 1.2:

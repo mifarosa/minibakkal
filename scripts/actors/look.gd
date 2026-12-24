@@ -7,14 +7,14 @@ const HAIRS := ["6b4226", "2b1d16", "c68642", "8f3b1f", "f2d28c", "3a2f4a"]
 const CAPS := ["ffd23f", "ff6b6b", "39c6ad", "ff9a2e", "f78fb3", "fbf7ef"]
 const STYLES := ["bun", "short", "long"]
 const FACE_BOX := AABB(Vector3(-0.44, 0.98, -0.3), Vector3(0.88, 0.94, 0.6))  # head and shoulders
-const VARIANTS := 72  # looks repeat after this many
+const VARIANTS := 90  # looks repeat after this many
 
 
 static func _args(role: String, look: int) -> Array:
 	var l := look % VARIANTS
 	var hair := Color(HAIRS[l % HAIRS.size()])
 	var style: String = STYLES[(l / 6 + l) % STYLES.size()]
-	var skin: Color = Models.SKIN_TONES[(l / 3 + 1) % Models.SKIN_TONES.size()]
+	var skin: Color = Models.SKIN_TONES[(l * 2) % Models.SKIN_TONES.size()]  # three in a row all differ
 	match role:
 		"cashier":
 			return [Color("5fd453"), hair, style, skin, "bowtie", Color("2f3e5c")]

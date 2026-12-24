@@ -243,7 +243,7 @@ func start_campaign() -> bool:
 
 ## Fuel for one trip.
 func fuel_cost() -> int:
-	return maxi(1, roundi(City.VAN_FUEL * (0.8 + 0.22 * game.stage()) * fuel_price * game.branch_cost_mult()))
+	return maxi(1, roundi(City.VAN_FUEL * (0.8 + 0.22 * game.stage()) * fuel_price * game.branch_income_mult()))
 
 
 func van_capacity() -> int:
@@ -260,8 +260,9 @@ func van_value(products: Array) -> int:
 
 # ---------------------------------------------------------------- people
 
-## Somebody new. `points` is what the two skills and the effort add up to.
-func make_person(role: String, points: int) -> Dictionary:
+## Somebody new. `points` is what the two skills and the effort add up to; `taken` are names that
+## are in use besides those of the team and the managers.
+func make_person(role: String, points: int, taken: Array = []) -> Dictionary:
 	var v := [1, 1, 1]
 	var left := clampi(points, 3, 15) - 3
 	while left > 0:
@@ -269,7 +270,7 @@ func make_person(role: String, points: int) -> Dictionary:
 		if v[i] < City.SKILL_MAX:
 			v[i] += 1
 			left -= 1
-	var used := []
+	var used := taken.duplicate()
 	for id in team:
 		used.append(team[id]["name"])
 	for b in branches:
@@ -327,9 +328,9 @@ func hire(id: String, p: Dictionary) -> void:
 func candidates(role: String) -> Array:
 	var out := []
 	for points in [_rng.randi_range(6, 7), _rng.randi_range(8, 10), _rng.randi_range(11, 12)]:
-		var p := make_person(role, points)
-		while out.any(func(o): return o["name"] == p["name"]):
-			p["name"] = City.NAMES[_rng.randi() % City.NAMES.size()]
+		var p := make_person(role, points, out.map(func(o): return o["name"]))
+		if not out.is_empty():
+			p["look"] = int(out.back()["look"]) + 1  # the next look differs in hair, cap and skin
 		out.append(p)
 	return out
 
@@ -492,7 +493,7 @@ func _close_branch(b: Dictionary) -> int:
 
 
 func invest_cost(b: Dictionary) -> int:
-	return game.nice_cost(City.BRANCH_INVEST * pow(City.BRANCH_INVEST_GROWTH, int(b["level"])) * pow(Content.BRANCH_COST_GROWTH, int(b["index"])))
+	return game.nice_cost(City.BRANCH_INVEST * pow(City.BRANCH_INVEST_GROWTH, int(b["level"])) * pow(Content.BRANCH_INCOME, int(b["index"])))
 
 
 func invest(i: int) -> bool:

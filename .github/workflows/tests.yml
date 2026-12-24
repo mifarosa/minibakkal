@@ -34,3 +34,7 @@ jobs:
             status=1
           fi
           exit $status
+      - name: Play with random fingers
+        run: |
+          timeout 300 godot --headless --fixed-fps 60 --script res://tools/soak.gd -- 6 1 new
+          timeout 300 godot --headless --fixed-fps 60 --script res://tools/soak.gd -- 6 2 full

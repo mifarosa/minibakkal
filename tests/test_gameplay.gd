@@ -46,6 +46,27 @@ func test_tutorial_playthrough() -> void:
 	await _finish()
 
 
+## Customers and pads come with the first steps, so those may not hang on a tap on the quest card.
+func test_tutorial_goes_on_without_a_tap() -> void:
+	if not await _start():
+		check(false, "the game scene starts")
+		await _finish()
+		return
+	Game.quest_event("harvest", "tomato", 99)
+	check(Game.quest_complete(), "the first step is done")
+	check(await wait_until(func(): return Game.quest_index == 1, 600), "the tutorial moves on by itself")
+	check(await wait_until(func(): return not main.customers.is_empty(), 600), "customers come")
+	var c: Node = main.customers[0]
+	c.queue_free()
+	await frames(2)
+	check(main.customers.all(func(x): return is_instance_valid(x)), "a customer who is gone leaves the list")
+	Game.quest_index = Content.TUTORIAL.size()
+	Game.quest = {"type": "serve", "goal": 1, "progress": 1, "reward": 5, "product": "", "text": "Q_SERVE"}
+	await frames(400)
+	check_eq(int(Game.quest["reward"]), 5, "later rewards wait for the tap")
+	await _finish()
+
+
 func test_full_shop_paths_and_sales() -> void:
 	var unlock_all := func():
 		Game.quest_index = Content.TUTORIAL.size()

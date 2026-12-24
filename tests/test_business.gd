@@ -257,6 +257,31 @@ func test_truck_pays_more_than_its_fuel() -> void:
 		check(Game.biz.van_value(["tomato", "egg", "corn", "milk", "corn", "corn", "egg", "milk"]) > Game.biz.fuel_cost(), "a normal load pays for the fuel")
 
 
+## Nothing the player can choose may turn into a trap in a later branch.
+func test_choices_pay_back_in_every_branch() -> void:
+	for n in [0, 3, 6, 9]:
+		_shop()
+		Game.branch = n + 1
+		Game.biz.climate = "normal"
+		Game.biz._district(n % Content.BRANCHES.size())["share"] = 0.5
+		var b := {"index": n, "level": 0, "income": 0, "expense": 0,
+			"manager": {"name": "Can", "role": "manager", "s1": 3, "s2": 3, "effort": 3, "look": 0, "duty": "auto"}}
+		for level in City.BRANCH_LEVEL_MAX:
+			b["level"] = level
+			var cost: int = Game.biz.invest_cost(b)
+			var now: Dictionary = Game.biz.branch_forecast(b)
+			b["level"] = level + 1
+			var then: Dictionary = Game.biz.branch_forecast(b)
+			var gain: int = (int(then["income"]) - int(then["expense"])) - (int(now["income"]) - int(now["expense"]))
+			check(gain > 0 and cost < gain * 20, "branch %d, step %d is worth it: %d for %d a month" % [n, level + 1, cost, gain])
+		Game.branch = n
+		Game.biz.fuel_price = City.FUEL_RANGE.y
+		var load_up := []
+		load_up.resize(Game.biz.van_capacity())
+		load_up.fill("tomato")
+		check(Game.biz.fuel_cost() * 2 < Game.biz.van_value(load_up), "branch %d: even tomatoes pay twice the dearest fuel" % n)
+
+
 func test_business_survives_saving() -> void:
 	_shop()
 	Game.money = 70000

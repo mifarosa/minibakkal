@@ -130,7 +130,6 @@ func _number(v: int) -> String:
 ## A button with a price; grey when the money is short.
 func _buy_button(key: String, cost: int, color: String, width: float, on_press: Callable) -> Button:
 	var b := UI.button("", color if Game.money >= cost else "grey", 32, Vector2(width, 92), "coin")
-	b.add_theme_constant_override("icon_max_width", 40)
 	b.text = "%s %s" % [tr(key), UI.short_number(cost)]
 	b.pressed.connect(func():
 		if on_press.call():

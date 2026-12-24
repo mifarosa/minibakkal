@@ -431,10 +431,7 @@ func _build_quest() -> void:
 	_quest_bar.fill_color = Color("ffb938")
 	_quest_bar.back_color = Color("eadfcb")
 	_quest_bar_row.add_child(_quest_bar)
-	_quest_count = UI.label("", 28, Color.WHITE, 9, 800)
-	_quest_count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_quest_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_quest_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_quest_count = UI.bar_label("")
 	_quest_bar_row.add_child(_quest_count)
 	v.add_child(_quest_bar_row)
 	h.add_child(v)

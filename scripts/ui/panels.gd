@@ -74,11 +74,7 @@ class UpgradesPanel extends Modal:
 			bar.back_color = Color("eadfcb")
 			bar.fill_color = Color("ffb938")
 			bar.ratio = float(Game.built_count()) / Game.buildable_count()
-			var n := UI.label("%d/%d" % [Game.built_count(), Game.buildable_count()], 28, Color.WHITE, 9, 800)
-			n.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			bar.add_child(n)
+			bar.add_child(UI.bar_label("%d/%d" % [Game.built_count(), Game.buildable_count()]))
 			v.add_child(bar)
 		return panel
 
@@ -160,12 +156,11 @@ class UpgradesPanel extends Modal:
 		var btn: Button = r["btn"]
 		if Game.upgrade_maxed(id):
 			btn.text = tr("MAX")
-			btn.icon = null
+			UI.set_button_icon(btn, "", 0)
 			btn.disabled = true
 			UI.style_button(btn, "gold")
 		else:
 			btn.text = UI.short_number(Game.upgrade_cost(id))
-			btn.icon = Icons.tex("coin", 72)
 			var can := Game.can_buy_upgrade(id)
 			btn.disabled = false
 			UI.style_button(btn, "green" if can else "grey")
@@ -475,9 +470,8 @@ class DailyPanel extends Modal:
 		var ic := UI.icon(icon_name, 100 if big else 88, 128)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(ic)
-		var amt := UI.label(UI.short_number(Game.daily_reward(i)), 42, UI.GOLD if is_today else Color.WHITE, 12, 800)
-		if not is_today:
-			amt.add_theme_color_override("font_outline_color", UI.TEXT_SOFT if not claimed else Color("6dbb5c"))
+		var worth := UI.short_number(Game.daily_reward(i))
+		var amt := UI.label(worth, 42, UI.GOLD, 12, 800) if is_today else UI.text(worth, 42, Color("3f8f35") if claimed else UI.TEXT, 800)
 		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(amt)
 		if is_today:

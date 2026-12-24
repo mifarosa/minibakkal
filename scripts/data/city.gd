@@ -1,6 +1,7 @@
 extends RefCounted
 ## Balance data for the business side: the calendar, bills, the economy, staff and Rosacity.
-## Amounts are for the first shop; Game scales them by the cost factor of the branch.
+## Amounts are for the first shop; Game scales them by the cost factor of the branch, or by its price
+## factor where a choice has to stay worth it in every branch.
 
 # ---------------------------------------------------------------- calendar and bills
 const MONTH_SECONDS := 240.0  # one month of play, shown as 30 days
@@ -85,8 +86,8 @@ const BRANCH_GROSS := 2600.0  # monthly turnover of a branch run by an average m
 const BRANCH_BILLS := 0.45  # part of the turnover that goes to rent and bills
 const BRANCH_LEVEL := 0.55  # extra turnover per investment
 const BRANCH_LEVEL_MAX := 4
-const BRANCH_INVEST := 3600.0
-const BRANCH_INVEST_GROWTH := 1.9
+const BRANCH_INVEST := 3600.0  # like fuel it follows the prices of the branch, so it always pays back
+const BRANCH_INVEST_GROWTH := 1.5
 
 # ---------------------------------------------------------------- Rosacity
 # One neighbourhood per look in Content.BRANCHES, in the same order, each with its own rival.

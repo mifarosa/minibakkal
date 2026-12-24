@@ -52,9 +52,13 @@ static func _make_looks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	for i in 22:
+		var hair := Color(HAIRS[rng.randi() % HAIRS.size()])
+		var shirt := Color(SHIRTS[rng.randi() % SHIRTS.size()])
+		while Models.color_gap(hair, shirt) < Models.HAIR_CONTRAST:
+			shirt = Color(SHIRTS[rng.randi() % SHIRTS.size()])
 		_looks.append({
-			"shirt": Color(SHIRTS[rng.randi() % SHIRTS.size()]),
-			"hair": Color(HAIRS[rng.randi() % HAIRS.size()]),
+			"shirt": shirt,
+			"hair": hair,
 			"style": STYLES[rng.randi() % STYLES.size()],
 			"skin": Models.SKIN_TONES[rng.randi() % Models.SKIN_TONES.size()],
 			"pants": Color(PANTS[rng.randi() % PANTS.size()]),
