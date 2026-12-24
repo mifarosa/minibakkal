@@ -22,7 +22,7 @@ func _run() -> void:
 	files.sort()
 	for f in files:
 		var script: GDScript = load("res://tests/" + f)
-		if script == null:
+		if script == null or not script.can_instantiate():
 			print("  FAIL %s (does not compile)" % f)
 			_failed += 1
 			continue

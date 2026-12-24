@@ -2,7 +2,7 @@ extends SceneTree
 ## Screenshot and smoke-test harness. Drives the player with a tiny script of goals.
 ## Usage: godot --rendering-method mobile --script res://tools/shot.gd -- <out_dir> <scenario> [locale] [hand]
 ## Scenarios: title, title_again, tutorial, overview, late, map, street, machines, ui, order, branch,
-## place0 .. place3 (the look of each branch)
+## place0 .. place3 (the look of each branch), business (the sheet), months (truck, slump, slackers)
 
 var main: Node
 var game: Node
@@ -32,11 +32,13 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
 	game._new_game()
-	if scenario in ["late", "map", "street", "machines", "order", "branch"] or scenario.begins_with("place"):
+	if scenario in ["late", "map", "street", "machines", "order", "branch", "business", "months"] or scenario.begins_with("place"):
 		_prepare_late_game()
 	if scenario.begins_with("place"):
 		game.branch = int(scenario.trim_prefix("place"))
 		game.save_game()
+	if scenario in ["business", "months"]:
+		_prepare_business()
 	if scenario == "branch":
 		game.money = 9000
 		game.save_game()
@@ -44,6 +46,31 @@ func _initialize() -> void:
 	main.skip_title = not scenario.begins_with("title")
 	root.add_child(main)
 	current_scene = main
+
+
+## Second branch, fifth month, with books, a managed branch and a slump in the papers.
+func _prepare_business() -> void:
+	var biz: RefCounted = game.biz
+	biz.seed_rng(7)
+	for s in load("res://scripts/data/content.gd").CHAIN:
+		if s.has("role"):
+			biz.person(s["id"])
+	biz.leave_branch()
+	game.branch = 1
+	for s in load("res://scripts/data/content.gd").CHAIN:
+		if s.has("role"):
+			biz.person(s["id"])
+	biz.person("stocker_1")["effort"] = 1
+	biz.month = 5
+	biz.clock = 200.0
+	biz.last_report = {"month": 4, "sales": 6200, "orders": 740, "delivery": 1320, "branches": 610, "other": 480,
+		"rent": 1430, "power": 520, "water": 330, "wages": 980, "fuel": 160, "ads": 220, "invest": 3900}
+	biz.books = {"sales": 4100, "orders": 520, "delivery": 980, "other": 260, "fuel": 120, "invest": 1450}
+	biz.forecast = "slump"
+	biz.districts[0] = {"share": 0.68, "goals": 3}
+	biz.districts[1] = {"share": 0.31, "goals": 0}
+	game.money = 3400
+	game.save_game()
 
 
 func _prepare_late_game() -> void:
@@ -97,6 +124,54 @@ func _setup_steps() -> void:
 				{"wait": 60, "shot": scenario + "_street"},
 				{"do": func(): main.player.global_position = Vector3(2.5, 0, -7.0); main.camera.size = 30.0},
 				{"wait": 30, "shot": scenario + "_map"},
+			]
+		"business":
+			steps = [
+				{"wait": 20},
+				{"do": func(): main.hud.open_business("books")},
+				{"wait": 45, "shot": "biz_books"},
+				{"do": func(): main.hud.modal_layer.get_child(0)._show_tab("team")},
+				{"wait": 30, "shot": "biz_team"},
+				{"do": func():
+					var p = main.hud.modal_layer.get_child(0)
+					p._firing = "stocker_1"
+					p._applicants = game.biz.candidates("stocker")
+					p._refresh(true)},
+				{"wait": 30, "shot": "biz_hire"},
+				{"do": func(): main.hud.modal_layer.get_child(0)._show_tab("city")},
+				{"wait": 40, "shot": "biz_city"},
+				{"do": func():
+					var p = main.hud.modal_layer.get_child(0)
+					p._map.selected = 0
+					p._map._place()
+					p._map.picked.emit(0)},
+				{"wait": 30, "shot": "biz_branch"},
+			]
+		"months":
+			steps = [
+				{"wait": 10},
+				{"do": func():
+					main.player.global_position = Vector3(14.6, 0, 3.4)
+					for i in 6:
+						main.player.stack.spawn_silent(["tomato", "milk", "corn"][i % 3])},
+				{"wait": 50, "shot": "truck_loading"},
+				{"do": func():
+					for i in 12:
+						main.truck.stack.spawn_silent(["cheese", "egg"][i % 2])
+					main.player.global_position = Vector3(12.4, 0, 3.0)},
+				{"wait": 100, "shot": "truck_leaving"},
+				{"do": func():
+					game.biz.clock = 239.0
+					main.player.global_position = Vector3(6.0, 0, -5.0)
+					for s in main.staff:
+						if s.id == "stocker_1":
+							s.state = s.S.SLACKING
+							s._slack_t = 30.0
+							s._path_i = 9999
+							s.global_position = Vector3(9.0, 0, -5.0)
+							s._bubble.show_want("zzz", 1, false)},
+				{"wait": 120, "shot": "month_end"},
+				{"wait": 420, "shot": "slump"},
 			]
 		"overview":
 			steps = [{"wait": 40, "shot": "overview"}]

@@ -22,9 +22,11 @@ const Trash := preload("res://scripts/stations/trash.gd")
 const UnlockPad := preload("res://scripts/stations/unlock_pad.gd")
 const Gift := preload("res://scripts/stations/gift.gd")
 const Courier := preload("res://scripts/stations/courier.gd")
+const Truck := preload("res://scripts/stations/truck.gd")
 const HUD := preload("res://scripts/ui/hud.gd")
 const Title := preload("res://scripts/ui/title.gd")
 const Panels := preload("res://scripts/ui/panels.gd")
+const Business := preload("res://scripts/core/business.gd")
 
 const CAM_DIR := Vector3(0.5, 0.7071, 0.5)  # 45 degrees down, looking toward -X -Z
 const CAM_DIST := 40.0
@@ -42,6 +44,7 @@ var camera: Camera3D
 var hud: HUD
 var register = null
 var courier: Courier
+var truck: Truck  # the shop's own deliveries, once bought
 var stations := {}  # chain id -> station node
 var pads := {}  # chain id -> pad
 var staff: Array = []
@@ -116,6 +119,7 @@ func _ready() -> void:
 	hud.order_go_requested.connect(func(): _send_player(courier.access_point()))
 	hud.joystick.tapped.connect(_on_world_tapped)
 	Game.leveled_up.connect(_on_level_up)
+	_connect_business()
 	Sfx.start_music()
 	if skip_title:
 		_start_playing()
@@ -182,7 +186,7 @@ func _build_camera() -> void:
 
 
 func _bake_icons() -> void:
-	var keys := ["cash", "gift", "basket", "scooter"]
+	var keys := ["cash", "gift", "basket", "scooter", "truck_loaded"]
 	for p in Content.PRODUCTS:
 		keys.append(p)
 		keys.append("shelf:" + p)
@@ -226,6 +230,9 @@ func _build(step: Dictionary, animate: bool) -> Node3D:
 			node = Machine.new()
 		"register":
 			node = Register.new()
+		"van":
+			node = Truck.new()
+			truck = node
 		"staff":
 			_hire(step, animate)
 			return null
@@ -251,7 +258,7 @@ func _build(step: Dictionary, animate: bool) -> Node3D:
 func _hire(step: Dictionary, animate: bool) -> void:
 	var s := Staff.new()
 	var pos: Vector3 = step["pos"]
-	s.setup(self, step["role"], pos)
+	s.setup(self, step, pos)
 	add_child(s)
 	staff.append(s)
 	if animate:
@@ -367,6 +374,7 @@ func _spawn_logic(delta: float) -> void:
 	var max_c := 2 if tutorial else clampi(2 + shelf_list.size() + Game.stage() / 3, 3, 14)
 	if rush:
 		max_c += 4
+	max_c = maxi(2, roundi(max_c * clampf(Game.biz.customer_flow(), 0.6, 1.5)))
 	var interval := clampf(9.0 - 0.7 * shelf_list.size(), 3.2, 9.0) * Game.spawn_interval_mult()
 	if rush:
 		interval /= 3.0
@@ -389,6 +397,7 @@ func _spawn_customer(tutorial: bool) -> void:
 		return
 	var c := Customer.new()
 	# In the tutorial the player has nothing else to do yet: do not let them wait.
+	c.broke = not vip and not tutorial and randf() < Game.biz.broke_chance()
 	c.setup(self, list, vip, randf() < 0.5, tutorial)
 	add_child(c)
 	customers.append(c)
@@ -413,7 +422,7 @@ func _shopping_list(vip: bool) -> Array:
 		types = mini(products.size(), types + 1)
 	var size := Game.stage()
 	var max_each := clampi(2 + size / 4, 2, 4)
-	var budget := clampi(2 + size / 2, 2, 9) * (2 if vip else 1)
+	var budget := maxi(1, roundi(clampi(2 + size / 2, 2, 9) * (2 if vip else 1) * Game.biz.basket_mult()))
 	var list := []
 	var pool := products.duplicate()
 	for i in types:
@@ -424,7 +433,8 @@ func _shopping_list(vip: bool) -> Array:
 		var weights := []
 		for p in pool:
 			var sh = shelf_for(p)
-			var w: float = 1.0 + (sh.stack.count() if sh else 0)
+			# Few people ask for what is sold out: enough to show what is missing.
+			var w: float = 1.5 + sh.stack.count() if sh and sh.has_stock() else 0.4
 			weights.append(w)
 			total += w
 		var pick := randf() * total
@@ -517,6 +527,54 @@ func _on_level_up(level: int, reward: int) -> void:
 	if player:
 		fx.confetti(player.global_position + Vector3(0, 2.2, 0), 40, 6.0)
 		player.person.hop()
+
+
+# ---------------------------------------------------------------- the business: months, news, rivals
+
+func _connect_business() -> void:
+	var biz: RefCounted = Game.biz
+	biz.month_closed.connect(_on_month_closed)
+	biz.bills_near.connect(func(amount: int): hud.show_toast(tr("BILLS_NEAR") % UI.short_number(amount), "calendar"))
+	biz.news.connect(_on_news)
+	biz.goal_reached.connect(_on_goal_reached)
+
+
+func _on_month_closed(report: Dictionary) -> void:
+	var biz: RefCounted = Game.biz
+	if int(report["month"]) == 1:
+		# The first bills are a month away: explain them now, on a sheet that waits to be read.
+		var p := Panels.InfoPanel.new()
+		p.title_key = tr("MONTH_CLOSED") % 1
+		p.hero_icon = "calendar"
+		p.closable = true
+		p.lines = [tr("FIRST_MONTH_1") % UI.short_number(biz.income_of(report)), tr("FIRST_MONTH_2") % UI.short_number(biz.bills_total())]
+		p.buttons = [["CONTINUE", "green", "", func(_b): pass]]
+		_queue_panel(p)
+		return
+	var net: int = biz.income_of(report) - biz.expenses_of(report)
+	hud.banner(tr("MONTH_CLOSED") % int(report["month"]), "green" if net >= 0 else "red",
+		tr("MONTH_NET") % [UI.short_number(biz.income_of(report)), UI.short_number(biz.expenses_of(report))], "calendar")
+	Sfx.play("cash" if net >= 0 else "error", 0.9, -3.0)
+	if biz.debt > 0:
+		hud.show_toast(tr("DEBT_LEFT") % UI.short_number(biz.debt), "wallet")
+
+
+func _on_news(key: String, icon: String, good: bool) -> void:
+	if key in ["NEWS_SLUMP", "NEWS_BOOM"]:
+		hud.banner(key, "green" if good else "red", key + "_SUB", icon)
+	else:
+		hud.show_toast(tr(key), icon)
+
+
+func _on_goal_reached(d: int, goal: int, reward: int) -> void:
+	var place := tr(Content.BRANCHES[d]["name"])
+	if goal == Business.City.GOALS.size() - 1:
+		hud.banner(tr("GOAL_LEADER") % place, "gold", tr("GOAL_REWARD") % UI.short_number(reward), "crown")
+		fx.confetti(player.global_position + Vector3(0, 2.2, 0), 70, 8.0)
+		Sfx.play("levelup", 1.1, 0.0)
+	else:
+		hud.banner(tr("GOAL_SHARE") % roundi(Business.City.GOALS[goal] * 100.0), "blue", tr("GOAL_REWARD") % UI.short_number(reward), "city")
+		Sfx.play("sparkle", 1.0, -2.0)
 
 
 # ---------------------------------------------------------------- new branch
@@ -637,6 +695,8 @@ func _tapped_station(ground: Vector3, screen_pos: Vector2):
 	var all: Array = stations.values() + pads.values()
 	if courier.is_waiting():
 		all.append(courier)
+	if truck != null and not truck.is_waiting():
+		all.erase(truck)
 	for st in all:
 		if is_instance_valid(st) and st.is_tapped(ground):
 			return st.tap_point(ground)
@@ -693,6 +753,8 @@ func _quest_target(q: Dictionary):
 			return _cheapest_pad_pos()
 		"order":
 			return courier.access_point()
+		"delivery":
+			return truck.access_point() if truck != null else null
 	return _register_point()  # serve, vip, earn
 
 
@@ -820,7 +882,9 @@ func _restore_stocks() -> void:
 	var first_run := Game.stocks.is_empty()
 	for id in stations:
 		var st = stations[id]
-		if Game.stocks.has(id):
+		if st is Truck:
+			st.load_items(str(Game.stocks.get(id, "")))
+		elif Game.stocks.has(id):
 			st.load_stock(int(Game.stocks[id]))
 		elif first_run and st is Producer and st.is_bed():
 			pass  # beds start fully grown
@@ -839,7 +903,8 @@ func _restore_player_stack() -> void:
 
 func _sync_stocks() -> void:
 	for id in stations:
-		Game.stocks[id] = stations[id].save_stock()
+		var st = stations[id]
+		Game.stocks[id] = st.save_items() if st is Truck else st.save_stock()
 	var items := []
 	for e in player.stack.entries:
 		items.append(String(e.get_meta("p")))
@@ -854,6 +919,7 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	if not playing:
 		return
+	Game.biz.tick(delta)
 	_spawn_logic(delta)
 	_events(delta)
 	_update_guide(delta)

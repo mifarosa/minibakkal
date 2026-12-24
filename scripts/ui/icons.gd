@@ -218,6 +218,75 @@ static func _svg(name: String) -> String:
 				'<rect x="8" y="34" width="12" height="22" rx="2" fill="#4aa3f0" stroke="%s" stroke-width="4"/>' % k
 				+ '<rect x="26" y="22" width="12" height="34" rx="2" fill="#7be05f" stroke="%s" stroke-width="4"/>' % k
 				+ '<rect x="44" y="10" width="12" height="46" rx="2" fill="#ffd23f" stroke="%s" stroke-width="4"/>' % k)
+		"van":
+			return _wrap(
+				'<path d="M5 18 H38 V46 H5 Z" fill="#fff3dc" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M38 26 H50 L59 36 V46 H38 Z" fill="#39c6ad" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M43 31 H49 L53 36 H43 Z" fill="#bfe9ff"/>'
+				+ '<path d="M12 27 H30 M12 34 H24" stroke="#e8604c" stroke-width="4" stroke-linecap="round"/>'
+				+ '<circle cx="17" cy="48" r="7" fill="#ffffff" stroke="%s" stroke-width="5"/><circle cx="48" cy="48" r="7" fill="#ffffff" stroke="%s" stroke-width="5"/>' % [k, k])
+		"key":
+			return _wrap(
+				'<path d="M30 30 L52 52 M44 44 L51 37 M50 50 L56 44" stroke="%s" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' % k
+				+ '<path d="M30 30 L52 52 M44 44 L51 37 M50 50 L56 44" stroke="#ffc22e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+				+ '<circle cx="22" cy="22" r="14" fill="#ffc22e" stroke="%s" stroke-width="4"/><circle cx="19" cy="19" r="5" fill="#fff8ec" stroke="%s" stroke-width="3"/>' % [k, k])
+		"plug":
+			return _wrap(
+				'<circle cx="32" cy="27" r="19" fill="#ffe27a" stroke="%s" stroke-width="4"/>' % k
+				+ '<path d="M26 28 L32 34 L38 28 M32 34 V44" stroke="#e39a12" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+				+ '<path d="M23 44 H41 V52 Q41 58 32 58 Q23 58 23 52 Z" fill="#c9d4dc" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M24 51 H40" stroke="%s" stroke-width="3"/>' % k)
+		"drop":
+			return _wrap(
+				'<path d="M32 6 Q52 30 52 40 A20 19 0 0 1 12 40 Q12 30 32 6 Z" fill="#4cb0f7" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M21 40 Q22 49 30 51" stroke="#d5efff" stroke-width="5" fill="none" stroke-linecap="round"/>')
+		"fuel":
+			return _wrap(
+				'<path d="M42 26 H50 V44 Q50 49 54 49 Q58 49 58 44 V24 L50 16" stroke="%s" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' % k
+				+ '<rect x="10" y="8" width="32" height="50" rx="4" fill="#ff6b6b" stroke="%s" stroke-width="4"/>' % k
+				+ '<rect x="17" y="15" width="18" height="14" rx="2" fill="#fff8ec" stroke="%s" stroke-width="3"/>' % k
+				+ '<path d="M7 58 H45" stroke="%s" stroke-width="6" stroke-linecap="round"/>' % k)
+		"calendar":
+			return _wrap(
+				'<rect x="8" y="12" width="48" height="46" rx="6" fill="#fff8ec" stroke="%s" stroke-width="4"/>' % k
+				+ '<path d="M10 14 H54 V26 H10 Z" fill="#e8604c"/><path d="M8 27 H56" stroke="%s" stroke-width="4"/>' % k
+				+ '<rect x="8" y="12" width="48" height="46" rx="6" fill="none" stroke="%s" stroke-width="4"/>' % k
+				+ '<path d="M20 6 V17 M44 6 V17" stroke="%s" stroke-width="6" stroke-linecap="round"/>' % k
+				+ '<path d="M18 36 H22 M30 36 H34 M42 36 H46 M18 47 H22 M30 47 H34" stroke="#9a7a62" stroke-width="6" stroke-linecap="round"/>')
+		"news":
+			return _wrap(
+				'<path d="M48 20 H58 V50 Q58 56 52 56 H46 Z" fill="#e7dcc6" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M6 8 H48 V50 Q48 56 53 56 H12 Q6 56 6 50 Z" fill="#fff8ec" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M13 17 H41" stroke="%s" stroke-width="6"/><rect x="13" y="26" width="13" height="12" fill="#4cb0f7"/>' % k
+				+ '<path d="M31 28 H41 M31 36 H41 M13 45 H41" stroke="#9a7a62" stroke-width="4"/>')
+		"city":
+			return _wrap(
+				'<rect x="6" y="26" width="20" height="32" fill="#4cb0f7" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<rect x="38" y="20" width="20" height="38" fill="#ffb347" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M20 22 L32 8 L44 22 V58 H20 Z" fill="#ff7d95" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M29 28 H35 M29 38 H35 M12 36 H15 M12 46 H15 M49 32 H52 M49 42 H52" stroke="#fff8ec" stroke-width="5" stroke-linecap="round"/>'
+				+ '<path d="M28 58 V48 H36 V58" fill="#8f5a2e" stroke="%s" stroke-width="3"/>' % k)
+		"wallet":
+			return _wrap(
+				'<path d="M8 20 L44 9 V22" fill="#c68642" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<rect x="6" y="19" width="50" height="38" rx="6" fill="#a8652f" stroke="%s" stroke-width="4"/>' % k
+				+ '<path d="M56 31 H42 Q36 31 36 38 Q36 45 42 45 H56 Z" fill="#c68642" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<circle cx="45" cy="38" r="3.5" fill="#ffe27a"/>')
+		"zzz":
+			return _wrap(
+				'<path d="M8 34 H28 L8 56 H28 M32 18 H48 L32 36 H48 M48 6 H58 L48 17 H58" stroke="%s" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' % k
+				+ '<path d="M8 34 H28 L8 56 H28 M32 18 H48 L32 36 H48 M48 6 H58 L48 17 H58" stroke="#8fd0ff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>')
+		"trend_down", "trend_up":
+			var line := "M8 16 L24 32 L34 24 L54 46 M54 30 V47 H37" if name == "trend_down" else "M8 48 L24 32 L34 40 L54 18 M54 34 V17 H37"
+			return _wrap(
+				'<path d="%s" stroke="%s" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' % [line, k]
+				+ '<path d="%s" stroke="%s" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' % [line, "#ff8a80" if name == "trend_down" else "#8af07a"])
+		"book":
+			return _wrap(
+				'<path d="M12 6 H50 Q54 6 54 10 V54 Q54 58 50 58 H12 Z" fill="#3aa58f" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<path d="M12 6 H20 V58 H12 Q8 58 8 54 V10 Q8 6 12 6 Z" fill="#23786a" stroke="%s" stroke-width="4" stroke-linejoin="round"/>' % k
+				+ '<rect x="27" y="16" width="20" height="24" rx="2" fill="#fff8ec" stroke="%s" stroke-width="3"/>' % k
+				+ '<path d="M31 23 H43 M31 29 H43 M31 35 H38" stroke="#9a7a62" stroke-width="3"/>')
 		"refresh":
 			return _wrap(
 				'<path d="M50 30 A18 18 0 1 1 42 16" stroke="%s" stroke-width="12" fill="none" stroke-linecap="round"/>' % k

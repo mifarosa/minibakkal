@@ -8,7 +8,7 @@ const Models := preload("res://scripts/core/models.gd")
 const Bubble := preload("res://scripts/core/bubble.gd")
 const Content := preload("res://scripts/data/content.gd")
 
-enum S { ENTER, TO_SHELF, AT_SHELF, TO_QUEUE, WAIT_QUEUE, QUEUED, CHECKOUT, LEAVE, GONE }
+enum S { ENTER, LOOKING, TO_SHELF, AT_SHELF, TO_QUEUE, WAIT_QUEUE, QUEUED, CHECKOUT, LEAVE, GONE }
 
 const SHIRTS := ["4aa3f0", "ff6b6b", "7be05f", "b38cff", "ffb347", "4dd0c4", "f78fb3", "9aa5b1", "ffd23f"]
 const HAIRS := ["2b1d16", "6b4226", "c68642", "f2d28c", "d9534f", "8a8f99"]
@@ -26,6 +26,7 @@ var basket: Node3D
 var wants: Array = []  # [{"product": String, "count": int}]
 var bought: Array = []
 var vip := false
+var broke := false  # only looks around: no money this month
 var mood := 1.0
 var state := S.ENTER
 var speed := 2.5
@@ -142,6 +143,8 @@ func _process(delta: float) -> void:
 	match state:
 		S.AT_SHELF:
 			_shop(delta)
+		S.LOOKING:
+			_just_look(delta)
 		S.WAIT_QUEUE:
 			_retry_t -= delta
 			if _retry_t <= 0.0:
@@ -182,7 +185,19 @@ func _on_arrive() -> void:
 
 # ---------------------------------------------------------------- shopping
 
+## Nobody has money to spare in a slump: some people only come to look.
+func _just_look(delta: float) -> void:
+	_retry_t -= delta
+	if _retry_t <= 0.0:
+		_leave(true)
+
+
 func _next_want() -> void:
+	if broke and _arrived:
+		state = S.LOOKING
+		_retry_t = randf_range(1.6, 2.6)
+		_bubble.show_want("wallet", 1, false)
+		return
 	while _want_i < wants.size():
 		var p: String = wants[_want_i]["product"]
 		var shelf = main.shelf_for(p)

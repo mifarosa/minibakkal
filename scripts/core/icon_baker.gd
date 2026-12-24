@@ -4,6 +4,7 @@ extends Node
 
 const Models := preload("res://scripts/core/models.gd")
 const Icons := preload("res://scripts/ui/icons.gd")
+const Look := preload("res://scripts/actors/look.gd")
 const TOON := preload("res://shaders/toon.gdshader")
 const OUTLINE := preload("res://shaders/outline.gdshader")
 
@@ -11,11 +12,11 @@ signal finished
 
 
 static func _parts(key: String) -> Array:
-	match key:
-		"staff_cashier":
-			return Models.person_parts(Models.person_keys(Color("5fd453"), Color("6b4226"), "bun", Color("f1c27d"), "bowtie", Color("2f3e5c")))
-		"staff_stocker":
-			return Models.person_parts(Models.person_keys(Color("4aa3f0"), Color("ffd23f"), "cap", Color("e0ac69"), "apron", Color("3b4a6b")))
+	if key.begins_with("staff_"):
+		return Models.person_parts(Look.keys(key.trim_prefix("staff_"), 0))
+	if key.begins_with("face:"):
+		var args := key.split(":")
+		return Look.face(args[1], int(args[2]))
 	return Models.parts_for(key)
 
 
@@ -53,7 +54,8 @@ func _make_viewport(key: String, size: int) -> SubViewport:
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(vp)
 	var mesh := Models.bake(_parts(key))
-	var aabb := mesh.get_aabb()
+	var portrait := key.begins_with("face:")
+	var aabb := Look.FACE_BOX if portrait else mesh.get_aabb()
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	var mat := ShaderMaterial.new()
@@ -67,7 +69,7 @@ func _make_viewport(key: String, size: int) -> SubViewport:
 	vp.add_child(mi)
 	# Frame the model: look from the front-right like the game camera, fit the projected box.
 	var center := aabb.get_center()
-	var dir := Vector3(0.55, 0.72, 1.0).normalized()
+	var dir := (Vector3(0.42, 0.2, 1.0) if portrait else Vector3(0.55, 0.72, 1.0)).normalized()
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.near = 0.05
@@ -94,6 +96,6 @@ func _make_viewport(key: String, size: int) -> SubViewport:
 	vp.add_child(cam)
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = 0.62
-	sun.transform = Transform3D.IDENTITY.looking_at(Vector3(-0.35, -0.9, -0.55), Vector3.UP)
+	sun.transform = Transform3D.IDENTITY.looking_at(Vector3(-0.35, -0.5, -1.0) if portrait else Vector3(-0.35, -0.9, -0.55), Vector3.UP)
 	vp.add_child(sun)
 	return vp

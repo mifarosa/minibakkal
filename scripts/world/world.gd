@@ -315,14 +315,14 @@ func _decor() -> void:
 		_scatter("sheep", Rect2(21.5, -14, 8, 18), 4, avoid)
 	# Tufts of grass break up the open lawns.
 	for i in 2:
-		_scatter("grass:%d" % i, Rect2(-0.0, 1.0, 20.0, 4.4), 14, [Rect2(8.2, 0.0, 6.2, 7.0)], Vector2(0.8, 1.3))
+		_scatter("grass:%d" % i, Rect2(-0.0, 1.0, 20.0, 4.4), 14, [Rect2(8.2, 0.0, 12.0, 7.0)], Vector2(0.8, 1.3))
 		_scatter("grass:%d" % i, Rect2(-15.5, -15.5, 14.0, 17.0), 12, [Rect2(-13.5, -14.0, 12.5, 14.5)], Vector2(0.8, 1.3))
 		_scatter("grass:%d" % i, Rect2(-26, -22, 56, 28), 20, avoid, Vector2(0.9, 1.5))
 	# Front yard: flower beds either side of the entrance path, bushes along the sidewalk.
-	for x in [2.0, 5.0, 8.0, 16.5, 19.0]:
+	for x in [2.0, 5.0, 8.0]:
 		_place("flowers:%d" % (int(x) % 4), Vector3(x, 0, 2.2), x * 40.0, 1.25)
 		_place("flowers:%d" % (int(x + 1.0) % 4), Vector3(x + 0.55, 0, 2.55), x * 70.0, 0.95)
-	for x in [1.0, 3.5, 6.5, 15.5, 18.0, 20.5]:
+	for x in [1.0, 3.5, 6.5]:
 		_place("bush", Vector3(x, 0, 4.6), x * 25.0, 0.7)
 	_place(trees[2], Vector3(22.5, 0, 3.0), 30)
 	_place(trees[2], Vector3(-17.5, 0, 4.5), 60)
@@ -387,4 +387,5 @@ func setup_nav(nav) -> void:
 	nav.set_rect(Rect2(f.position.x + 0.4, f.position.y + 0.4, f.size.x - 0.9, f.size.y - 0.8), false)
 	nav.set_rect(Rect2(-0.9, -7.5, 1.6, 7.2), false)  # opening between farm and shop
 	nav.set_rect(Rect2(11.3, -0.6, 2.4, 7.0), false)  # entrance path
+	nav.set_rect(Rect2(13.2, 2.4, 6.6, 2.5), false)  # yard where the delivery truck parks
 	nav.set_rect(Rect2(-40, 6.2, 90, 1.8), false)  # sidewalk

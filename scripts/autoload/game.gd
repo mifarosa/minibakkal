@@ -2,6 +2,7 @@ extends Node
 ## Global game state: economy, progression (XP, unlocks, upgrades, quests), settings and persistence.
 
 const Content := preload("res://scripts/data/content.gd")
+const Business := preload("res://scripts/core/business.gd")
 
 signal money_changed(value: int, delta: int)
 signal xp_changed(xp: int, need: int, level: int)
@@ -21,6 +22,8 @@ const SAVE_VERSION := 2
 const BOOST_DURATION := 60.0
 const BOOST_COOLDOWN := 300.0
 const OFFLINE_CAP_SECONDS := 2.0 * 3600.0
+
+var biz: Business  # calendar, books, team, branches and rivals
 
 # ---------------------------------------------------------------- persisted state
 var money := 0
@@ -58,6 +61,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
+	biz = Business.new(self)
 	_setup_audio_buses()
 	load_game()
 	apply_settings()
@@ -70,22 +74,37 @@ func now() -> float:
 
 # ---------------------------------------------------------------- economy
 
-func add_money(amount: int) -> void:
+## Income. `line` is where it goes in the monthly books. Part of it pays back debt, if there is any.
+func add_money(amount: int, line := "other") -> void:
 	if amount == 0:
 		return
-	money += amount
+	var kept := amount
 	if amount > 0:
+		biz.book(line, amount)
+		kept -= biz.debt_part(amount)
 		stats["earned"] = int(stats["earned"]) + amount
 		quest_event("earn", "", amount)
-	money_changed.emit(money, amount)
+	money += kept
+	money_changed.emit(money, kept)
 
 
-func spend(amount: int) -> bool:
+## Pays for something the player chose to buy. `line` is its place in the monthly books.
+func spend(amount: int, line := "invest") -> bool:
 	if amount > money:
 		return false
 	money -= amount
+	biz.book(line, amount)
 	money_changed.emit(money, -amount)
 	return true
+
+
+## Takes a bill that has to be paid, as far as the money goes. Returns what is still owed.
+func charge(amount: int) -> int:
+	var paid := mini(amount, money)
+	if paid > 0:
+		money -= paid
+		money_changed.emit(money, -paid)
+	return amount - paid
 
 
 func price_of(product: String) -> int:
@@ -94,11 +113,11 @@ func price_of(product: String) -> int:
 
 ## Price of a chain step in the current branch.
 func step_cost(step: Dictionary) -> int:
-	return _nice_cost(float(step["cost"]) * branch_cost_mult())
+	return nice_cost(float(step["cost"]) * branch_cost_mult())
 
 
 ## Rounds a scaled price so tags stay easy to read (1.234 -> 1.230).
-func _nice_cost(v: float) -> int:
+func nice_cost(v: float) -> int:
 	if branch == 0 or v < 100.0:
 		return roundi(v)
 	return roundi(v / 10.0) * 10
@@ -117,7 +136,7 @@ func sale_value(items: Array, vip: bool) -> int:
 	var total := 0.0
 	for p in items:
 		total += price_of(p)
-	total *= income_mult()
+	total *= income_mult() * biz.price_mult()
 	if vip:
 		total *= 2.0
 	if boost_active():
@@ -152,10 +171,13 @@ func add_streak() -> void:
 	streak += 1
 	if streak > int(stats.get("best_streak", 0)):
 		stats["best_streak"] = streak
+	biz.on_service(true)
 	streak_changed.emit(streak, false)
 
 
 func break_streak() -> void:
+	biz.on_service(false)
+	stats["lost"] = int(stats.get("lost", 0)) + 1
 	var had := streak
 	streak = 0
 	if had > 0:
@@ -187,7 +209,7 @@ func upgrade_level(id: String) -> int:
 
 func upgrade_cost(id: String) -> int:
 	var u: Dictionary = Content.UPGRADES[id]
-	return _nice_cost(float(u["base"]) * pow(float(u["growth"]), upgrade_level(id)) * branch_cost_mult())
+	return nice_cost(float(u["base"]) * pow(float(u["growth"]), upgrade_level(id)) * branch_cost_mult())
 
 
 func upgrade_maxed(id: String) -> bool:
@@ -236,16 +258,21 @@ func income_mult() -> float:
 
 
 func staff_speed() -> float:
-	return 3.4 * (1.0 + 0.14 * upgrade_level("staff"))
+	return 4.2 * staff_skill_mult()
+
+
+## Effect of the staff upgrade on everything employees do.
+func staff_skill_mult() -> float:
+	return 1.0 + 0.14 * upgrade_level("staff")
 
 
 func staff_capacity() -> int:
-	return 3 + upgrade_level("staff")
+	return 5 + upgrade_level("staff")
 
 
 ## Multiplier applied to the customer spawn interval (lower means more customers).
 func spawn_interval_mult() -> float:
-	return 1.0 / (1.0 + 0.16 * upgrade_level("marketing"))
+	return 1.0 / ((1.0 + 0.16 * upgrade_level("marketing")) * biz.customer_flow())
 
 
 ## What an upgrade gives at a level, as shown on its card ("6", "+20%").
@@ -312,6 +339,8 @@ func unlock(id: String) -> void:
 	pad_paid.erase(id)
 	stats["unlocks"] = int(stats["unlocks"]) + 1
 	var step := Content.chain_step(id)
+	if step.has("role"):
+		biz.person(id)
 	if not step.is_empty() and int(step["cost"]) > 0:
 		add_xp(3 + int(step["cost"]) / 60)
 		quest_event("unlock", "", 1)
@@ -351,7 +380,7 @@ func branch_cost_mult() -> float:
 
 
 func branch_cost() -> int:
-	return _nice_cost(Content.BRANCH_COST * branch_cost_mult())
+	return nice_cost(Content.BRANCH_COST * branch_cost_mult())
 
 
 func can_open_branch() -> bool:
@@ -359,10 +388,11 @@ func can_open_branch() -> bool:
 
 
 ## Starts the next branch: the shop, its upgrades and money start over; level, stats and the daily
-## calendar stay. The caller reloads the scene.
+## calendar stay. The old shop goes on under a manager. The caller reloads the scene.
 func open_branch() -> bool:
 	if not can_open_branch():
 		return false
+	biz.leave_branch()
 	branch += 1
 	money = 0
 	unlocked = {}
@@ -376,7 +406,7 @@ func open_branch() -> bool:
 	speed_boost_until = 0.0
 	_ensure_starting_content()
 	quest_index = Content.TUTORIAL.size()
-	money = _nice_cost(30.0 * branch_cost_mult())  # enough for the first pad right away
+	money = nice_cost(30.0 * branch_cost_mult())  # enough for the first pad right away
 	_set_next_quest()
 	save_game()
 	return true
@@ -471,7 +501,7 @@ func finish_order() -> int:
 		count += int(it["need"])
 	order = {}
 	stats["orders"] = int(stats.get("orders", 0)) + 1
-	add_money(roundi(pay))
+	add_money(roundi(pay), "orders")
 	add_xp(2 + count)
 	quest_event("order", "", 1)
 	order_changed.emit()
@@ -563,6 +593,8 @@ func _generate_quest() -> Dictionary:
 		options.append("vip")
 	if orders_available():
 		options.append("order")
+	if unlocked.has("van"):
+		options.append("delivery")
 	for id in Content.UPGRADES:
 		if not upgrade_maxed(id):
 			options.append("upgrade")
@@ -611,6 +643,10 @@ func _generate_quest() -> Dictionary:
 			q["goal"] = 1 if size < 4 else 2
 			q["text"] = "Q_ORDER"
 			q["reward"] = roundi(35 * scale * q["goal"])
+		"delivery":
+			q["goal"] = 1 if size < 6 else 2
+			q["text"] = "Q_DELIVERY"
+			q["reward"] = roundi(45 * scale * q["goal"])
 	return q
 
 
@@ -732,7 +768,7 @@ func save_game() -> void:
 		"quest": quest, "quest_index": quest_index, "quests_done": quests_done, "stats": stats,
 		"settings": settings, "boost_until": boost_until, "boost_ready_at": boost_ready_at,
 		"time": last_time, "daily_day": daily_day, "daily_streak": daily_streak,
-		"branch": branch, "offline": offline_earned,
+		"branch": branch, "offline": offline_earned, "business": biz.to_dict(),
 	}
 	# Write next to the save and swap it in, so a crash mid-write cannot destroy the progress.
 	var tmp := SAVE_PATH + ".tmp"
@@ -777,11 +813,14 @@ func load_game() -> void:
 	daily_streak = int(data.get("daily_streak", 0))
 	branch = maxi(0, int(data.get("branch", 0)))
 	offline_earned = maxi(0, int(data.get("offline", 0)))
+	biz = Business.new(self)
+	biz.from_dict(data.get("business", {}))
 	_ensure_starting_content()
 	_compute_offline()
 
 
 func _new_game() -> void:
+	biz = Business.new(self)
 	money = 0
 	xp = 0
 	level = 1

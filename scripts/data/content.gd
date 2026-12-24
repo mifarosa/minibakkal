@@ -45,7 +45,7 @@ const TRASH_POS := Vector3(0.9, 0, -0.7)
 
 # ---------------------------------------------------------------- unlock chain
 # Every step builds something. `requires` lists steps that must be done before its pad appears.
-# kind: shelf / producer / machine / staff. Cost 0 means it exists from the start.
+# kind: shelf / producer / machine / staff / van. Cost 0 means it exists from the start.
 const CHAIN := [
 	{"id": "register", "kind": "register", "cost": 0, "requires": [], "pos": Vector3(3.5, 0, -2.6)},
 	{"id": "bed_tomato_a", "kind": "producer", "type": "bed_tomato", "cost": 0, "requires": [], "pos": Vector3(-4.0, 0, -1.5)},
@@ -61,6 +61,7 @@ const CHAIN := [
 	{"id": "bed_tomato_c", "kind": "producer", "type": "bed_tomato", "cost": 180, "requires": ["shelf_corn"], "pos": Vector3(-4.0, 0, -8.5)},
 	{"id": "machine_popcorn", "kind": "machine", "product": "popcorn", "cost": 380, "requires": ["stocker_1"], "pos": Vector3(18.4, 0, -11.2)},
 	{"id": "shelf_popcorn", "kind": "shelf", "product": "popcorn", "cost": 260, "requires": ["machine_popcorn"], "pos": Vector3(6.0, 0, -12.6)},
+	{"id": "van", "kind": "van", "role": "driver", "cost": 450, "requires": ["shelf_popcorn"], "pos": Vector3(17.3, 0, 3.6)},
 	{"id": "barn_a", "kind": "producer", "type": "barn", "cost": 770, "requires": ["shelf_popcorn"], "pos": Vector3(-8.5, 0, -13.4)},
 	{"id": "shelf_milk", "kind": "shelf", "product": "milk", "cost": 590, "requires": ["barn_a"], "pos": Vector3(10.0, 0, -12.6)},
 	{"id": "bed_corn_b", "kind": "producer", "type": "bed_corn", "cost": 680, "requires": ["shelf_milk"], "pos": Vector3(-8.0, 0, -5.0)},

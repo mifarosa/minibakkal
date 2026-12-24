@@ -241,15 +241,32 @@ static func pop(c: Control, amount: float = 1.18, time: float = 0.28) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, time * 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## Whether numbers are written the English way, 1,250.5, instead of 1.250,5.
+static func _english_numbers() -> bool:
+	return TranslationServer.get_locale().begins_with("en")
+
+
+## The full number with separators between the thousands.
+static func grouped(v: int) -> String:
+	var s := str(absi(v))
+	var out := ""
+	while s.length() > 3:
+		out = ("," if _english_numbers() else ".") + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if v < 0 else "") + s + out
+
+
 static func short_number(v: int) -> String:
 	var a := absi(v)
+	if a < 10_000:
+		return grouped(v)
 	var s: String
 	if a >= 1_000_000:
 		s = ("%.2fM" % (a / 1_000_000.0)).replace(".00M", "M")
-	elif a >= 10_000:
-		s = ("%.1fK" % (a / 1000.0)).replace(".0K", "K")
 	else:
-		s = str(a)
+		s = ("%.1fK" % (a / 1000.0)).replace(".0K", "K")
+	if not _english_numbers():
+		s = s.replace(".", ",")
 	return ("-" if v < 0 else "") + s
 
 
@@ -258,15 +275,19 @@ static func time_text(seconds: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 
-## Small rounded chip with an icon and a value ("x7", "0:42").
-static func chip(icon_name: String, face: Color, edge: Color, font_size: int = 36) -> Array:
-	var p := PanelContainer.new()
+static func chip_box(face: Color, edge: Color) -> StyleBoxFlat:
 	var st := box(face, 32, edge, 7)
 	st.content_margin_left = 14
 	st.content_margin_right = 22
 	st.content_margin_top = 2
 	st.content_margin_bottom = 7
-	p.add_theme_stylebox_override("panel", st)
+	return st
+
+
+## Small rounded chip with an icon and a value ("x7", "0:42").
+static func chip(icon_name: String, face: Color, edge: Color, font_size: int = 36) -> Array:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", chip_box(face, edge))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)

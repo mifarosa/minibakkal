@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 func _interval(player_serving: bool) -> float:
 	if player_serving:
 		return 0.13
-	return 0.3 / (1.0 + 0.14 * Game.upgrade_level("staff"))
+	return 0.3 / (Game.staff_skill_mult() * (cashier.pace() if cashier != null else 1.0))
 
 
 func _begin(c) -> void:
@@ -150,6 +150,8 @@ func _finish() -> void:
 	var tip := roundi(value * Game.streak_bonus()) if happy else 0
 	if c.mood > 0.6 and randf() < 0.3:
 		tip += maxi(1, roundi(value * 0.25))
+	if cashier != null and not player_in("serve"):
+		tip += roundi(value * Game.biz.smile_bonus())
 	Game.register_sale(items, c.vip)
 	if _bag:
 		c.take_bag(_bag)
@@ -267,7 +269,7 @@ func _handle_cash(delta: float) -> void:
 	if bricks > 0:
 		pile.consume("cash", p.global_position + Vector3(0, 1.3, 0), 0.24)
 	Game.pending_cash -= share
-	Game.add_money(share)
+	Game.add_money(share, "sales")
 	_collected += share
 	_collect_count += 1
 	Sfx.play("coin", 1.0 + 0.025 * mini(_collect_count, 32), -5.0)

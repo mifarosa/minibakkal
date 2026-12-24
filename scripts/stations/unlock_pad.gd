@@ -39,6 +39,8 @@ static func _icon_key_for(s: Dictionary) -> String:
 			return "machine_" + str(s["product"])
 		"staff":
 			return "staff_" + str(s["role"])
+		"van":
+			return "truck_loaded"
 	return "coin"
 
 

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Pacing simulator. Plays a fresh game headless with a greedy, human-like brain and prints when
-## every unlock, level-up and upgrade happens, plus how much time was spent waiting around.
-## Usage: godot --headless --fixed-fps 60 --script res://tools/pace.gd -- [minutes] [upgrades on|off] [boost on|off]
+## every unlock, level-up and upgrade happens, plus how much time was spent waiting around. It also
+## keeps the books: bills, slumps and debts of every month, and it opens new branches.
+## Usage: godot --headless --fixed-fps 60 --script res://tools/pace.gd -- [minutes] [upgrades on|off] [boost on|off] [branches] [seed]
 
 const Content := preload("res://scripts/data/content.gd")
 const Bot := preload("res://tools/bot.gd")
@@ -13,6 +14,9 @@ var bot: Bot
 var limit_s := 40.0 * 60.0
 var buy_upgrades := true
 var use_boost := false
+var branches := 1  # shops to finish before the run ends
+var opened_at := 0.0  # when the current shop was opened
+var months := []
 var t := 0.0
 var task := {}
 var events := []
@@ -32,6 +36,10 @@ func _initialize() -> void:
 		buy_upgrades = args[1] != "off"
 	if args.size() > 2:
 		use_boost = args[2] == "on"
+	if args.size() > 3:
+		branches = int(args[3])
+	if args.size() > 4:
+		seed(int(args[4]))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = root.get_node("Game")
 	game.sim_time = Time.get_unix_time_from_system()
@@ -49,12 +57,25 @@ func _initialize() -> void:
 
 func _process(delta: float) -> bool:
 	game.sim_time += delta
+	if not is_instance_valid(main):
+		main = current_scene  # a new branch reloads the scene
+		bot = null
+		task = {}
+		return false
 	if _done or main.player == null or not main.playing:
 		return false
 	if bot == null:
 		bot = Bot.new(main, game)
+		if not game.biz.month_closed.is_connected(_on_month):
+			_watch_business()
 	t += delta
-	if t >= limit_s or _all_unlocked():
+	if _all_unlocked() and game.branch + 1 < branches and game.can_open_branch():
+		_log("BRANCH", "%d finished after %s" % [game.branch, _clock(t - opened_at)])
+		opened_at = t
+		main._open_branch()
+		return false
+	if t >= limit_s or (_all_unlocked() and game.branch + 1 >= branches and game.can_open_branch()):
+		_log("BRANCH", "%d finished after %s" % [game.branch, _clock(t - opened_at)])
 		_report()
 		_done = true
 		quit(0)
@@ -83,6 +104,7 @@ func _think(delta: float) -> void:
 		_log("boost", "")
 	if buy_upgrades:
 		_maybe_upgrade()
+	_manage()
 	_task_t += delta
 	if task.is_empty() or _task_finished(delta):
 		task = _choose_task()
@@ -107,16 +129,26 @@ func _choose_task() -> Dictionary:
 	var reg = main.register
 	if reg.cashier == null and _queue_ready(reg):
 		return {"kind": "serve"}
+	if main.courier.is_waiting():
+		var o := _order_task()
+		if not o.is_empty():
+			return o
 	var carried := _carried_product()
 	if carried != "":
 		var tgt = _target_for(carried)
 		if tgt != null:
 			return {"kind": "unload", "node": tgt, "product": carried}
+		if main.truck != null and main.truck.space() > 0:
+			return {"kind": "truck", "node": main.truck}
 	if game.pending_cash > 0 and (game.pending_cash >= 40 or _next_pad_gap() <= game.pending_cash):
 		return {"kind": "cash"}
 	var job := _best_job()
 	if not job.is_empty():
 		return job
+	if main.truck != null and main.truck.space() > 0:
+		job = _truck_job()
+		if not job.is_empty():
+			return job
 	if game.pending_cash > 0:
 		return {"kind": "cash"}
 	if reg.cashier == null and not reg.queue.is_empty():
@@ -148,6 +180,10 @@ func _task_finished(delta: float) -> bool:
 			return false
 		"cash":
 			return game.pending_cash <= 0 or _task_t > 20.0
+		"order":
+			return not main.courier.is_waiting() or game.order_done() or _task_t > 12.0
+		"truck":
+			return main.truck.space() <= 0 or main.player.stack.is_empty() or _task_t > 12.0
 		"load":
 			var p: String = task["product"]
 			var have: int = main.player.stack.count(p)
@@ -179,8 +215,10 @@ func _task_target() -> Vector3:
 			return main.register.serve_point()
 		"cash":
 			return main.register.cash_point()
-		"load":
+		"load", "truck":
 			return node.access_point()
+		"order":
+			return main.courier.access_point()
 		"unload":
 			return node.input_point() if node.has_method("input_point") else node.access_point()
 	return main.player.global_position
@@ -200,11 +238,16 @@ func _gift():
 	return null
 
 
+## Money that is free to spend: late in the month a careful owner keeps the bills aside.
+func _free_money() -> int:
+	return game.money - (game.biz.bills_total() if game.biz.day() >= 18 else 0)
+
+
 func _affordable_pad():
 	var best = null
 	for id in main.pads:
 		var pad = main.pads[id]
-		if is_instance_valid(pad) and game.money >= pad.cost - pad.paid:
+		if is_instance_valid(pad) and _free_money() >= pad.cost - pad.paid:
 			if best == null or pad.cost < best.cost:
 				best = pad
 	return best
@@ -290,6 +333,76 @@ func _best_job() -> Dictionary:
 	return best
 
 
+## Fetches what the courier still needs, then brings it.
+func _order_task() -> Dictionary:
+	if game.order_done():
+		return {}
+	var s = main.player.stack
+	for it in game.order["items"]:
+		var missing: int = int(it["need"]) - int(it["done"]) - s.count(it["product"])
+		if missing <= 0:
+			continue
+		if s.space() < missing:
+			return {}  # the basket is full of other things: unload first
+		for src in main.sources_for(it["product"]):
+			if src.available() - main.reserved_out(src) >= missing:
+				return {"kind": "load", "node": src, "product": it["product"], "amount": s.count(it["product"]) + missing}
+		return {}
+	return {"kind": "order"}
+
+
+## Spare goods for the truck: only what the shelves do not need.
+func _truck_job() -> Dictionary:
+	var best := {}
+	var best_value := 0.0
+	for p in game.sellable_products():
+		for src in main.sources_for(p):
+			var n: int = mini(mini(src.available() - main.reserved_out(src), game.carry_capacity()), main.truck.space())
+			var value: float = n * game.price_of(p)
+			if n >= 2 and value > best_value:
+				best_value = value
+				best = {"kind": "load", "node": src, "product": p, "amount": n}
+	return best
+
+
+## What a sensible owner does in the business sheet: bonuses for slackers, a campaign when it is cheap.
+func _manage() -> void:
+	if Engine.get_process_frames() % 120 != 0:
+		return
+	var biz = game.biz
+	var ids: Array = biz.team.keys()
+	for i in biz.branches.size():
+		ids.append("branch:%d" % i)
+	for id in ids:
+		var p: Dictionary = biz.staff_member(id)
+		if int(p["effort"]) <= 2 and game.money > biz.bonus_cost(p) * 2:
+			biz.give_bonus(id)
+	if biz.can_campaign() and biz.campaign_cost() * 5 < game.money:
+		biz.start_campaign()
+	biz.policy = "cheap" if biz.climate == "slump" else "fair"
+	if biz.team.has("stocker_3") and biz.person("stocker_3")["duty"] == "auto":
+		biz.person("stocker_3")["duty"] = "delivery"
+
+
+## Not in _initialize: the autoloads only get ready, and load their state, after it.
+func _watch_business() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 4:
+		game._rng.seed = int(args[4])
+		game.biz.seed_rng(int(args[4]))
+	game.biz.month_closed.connect(_on_month)
+	game.biz.news.connect(func(key: String, _i: String, _g: bool): _log("news", key))
+	game.biz.goal_reached.connect(func(d: int, g: int, r: int): _log("SHARE", "district %d goal %d +%d" % [d, g, r]))
+
+
+func _on_month(r: Dictionary) -> void:
+	var biz = game.biz
+	var income: int = biz.income_of(r)
+	var cost: int = biz.expenses_of(r)
+	months.append(r)
+	_log("month", "%d income %d cost %d (%d%%) debt %d %s share %d%% served %d lost %d" % [int(r["month"]), income, cost, roundi(100.0 * cost / maxf(1.0, income)), biz.debt, r["climate"], roundi(biz.share() * 100.0), int(game.stats["served"]), int(game.stats.get("lost", 0))])
+
+
 ## Buys an upgrade when it is cheap compared to what the next expansion still needs.
 func _maybe_upgrade() -> void:
 	if game.quest_index < Content.TUTORIAL.size():
@@ -303,7 +416,7 @@ func _maybe_upgrade() -> void:
 		if cheapest == "" or c < cost:
 			cheapest = id
 			cost = c
-	if cheapest == "" or game.money < cost:
+	if cheapest == "" or _free_money() < cost:
 		return
 	var gap := _next_pad_gap()
 	# Spend on upgrades only when the next pad is far away (or there is none).
@@ -341,12 +454,23 @@ func _report() -> void:
 			gaps.append(gap)
 			# Income per minute over the gap shows how fast money flows at this stage.
 			var rate := float(int(e["earned"]) - prev_earned) / maxf(gap, 1.0) * 60.0
-			print("%s  +%5.0fs  %-18s cost %5d  income %5.0f/min" % [_clock(e["t"]), gap, e["what"], int(Content.chain_step(e["what"]).get("cost", 0)), rate])
+			print("%s  +%5.0fs  %-18s cost %5d  income %5.0f/min" % [_clock(e["t"]), gap, e["what"], game.step_cost(Content.chain_step(e["what"])), rate])
 			prev = e["t"]
 			prev_earned = int(e["earned"])
 	gaps.sort()
 	if not gaps.is_empty():
 		print("unlocks: %d / %d, median gap %.0fs, longest gap %.0fs" % [gaps.size(), Content.CHAIN.size() - 3, gaps[gaps.size() / 2], gaps[-1]])
+	print("month  income  sales orders deliv branch other |  cost  rent power water wages  fuel   ads | invest climate")
+	for r in months:
+		var biz = game.biz
+		var row := [int(r["month"]), biz.income_of(r)]
+		for l in ["sales", "orders", "delivery", "branches", "other"]:
+			row.append(int(r.get(l, 0)))
+		row.append(biz.expenses_of(r))
+		for l in ["rent", "power", "water", "wages", "fuel", "ads", "invest"]:
+			row.append(int(r.get(l, 0)))
+		row.append(r["climate"])
+		print("%5d %7d %6d %6d %5d %6d %5d | %5d %5d %5d %5d %5d %5d %5d | %6d %s" % row)
 	print("idle %.0fs (%.0f%%), waiting at stations %.0fs (%.0f%%)" % [idle_s, 100.0 * idle_s / maxf(t, 1.0), wait_s, 100.0 * wait_s / maxf(t, 1.0)])
 	print("level %d, money %d, served %d, upgrades %s" % [game.level, game.money, int(game.stats["served"]), str(game.upgrades)])
 	for id in main.pads:

@@ -8,6 +8,8 @@ const Icons := preload("res://scripts/ui/icons.gd")
 const Content := preload("res://scripts/data/content.gd")
 const Joystick := preload("res://scripts/ui/joystick.gd")
 const Panels := preload("res://scripts/ui/panels.gd")
+const BusinessPanel := preload("res://scripts/ui/business_panel.gd")
+const City := preload("res://scripts/data/city.gd")
 const OrderTicket := preload("res://scripts/ui/order_ticket.gd")
 
 const MARGIN := 26.0
@@ -51,6 +53,8 @@ var _quest_count: Label
 var _quest_reward: PanelContainer
 var _quest_reward_label: Label
 var _quest_done := false
+var _playing := false
+var _business_box: Control
 var _quest_pulse := 0.0
 var _dock: Array[Control] = []  # button column, bottom to top
 var _upgrades_btn: Button
@@ -65,6 +69,14 @@ var _boost_chip_label: Label
 var _streak_chip: PanelContainer
 var _streak_chip_label: Label
 var _settings_btn: Button
+var _business_btn: Button
+var _business_dot: PanelContainer
+var _calendar: Control
+var _month_label: Label
+var _day_bar: UI.Bar
+var _climate_chip: PanelContainer
+var _climate_label: Label
+var _climate_icon: TextureRect
 var _ticket: OrderTicket
 var _toasts: VBoxContainer
 var _pointer: TextureRect
@@ -91,6 +103,7 @@ func _ready() -> void:
 	root.add_child(_awning)
 	_build_level()
 	_build_money()
+	_build_calendar()
 	_build_chips()
 	_ticket = OrderTicket.new()
 	root.add_child(_ticket)
@@ -137,12 +150,15 @@ func layout() -> void:
 	_top = _insets.x + 40.0
 	_level_box.position = Vector2(20, _top)
 	_money_pill.position = Vector2(vs.x - MARGIN - _money_pill.size.x, _top + 26)
+	_calendar.position = Vector2(398, _top + 26)
 	_ticket.position = Vector2(MARGIN, _top + 178)
 	var left := Game.left_handed()
 	var bottom := vs.y - _insets.y - 34.0
 	var dock_x := MARGIN if left else vs.x - MARGIN - DOCK_W
 	var y := bottom
 	for c in _dock:
+		if not c.visible:
+			continue
 		c.size = Vector2(DOCK_W, c.custom_minimum_size.y)
 		y -= c.size.y
 		c.position = Vector2(dock_x, y)
@@ -169,9 +185,14 @@ func set_visible_animated(on: bool) -> void:
 	var tw: Tween = create_tween() if on else null
 	var parts: Array = [_awning, _level_box, _money_pill, _quest_card, _chips]
 	parts.append_array(_dock)
+	_playing = on
+	if on:
+		_refresh_business()
+	else:
+		_calendar.visible = false
 	for c in parts:
 		var ctrl: Control = c
-		ctrl.visible = on
+		ctrl.visible = on and (ctrl != _business_box or Game.biz.started())
 		if on:
 			ctrl.modulate.a = 0.0
 			tw.parallel().tween_property(ctrl, "modulate:a", 1.0, 0.35)
@@ -261,6 +282,64 @@ func _build_money() -> void:
 	_money_icon.position = Vector2(-128, -14)
 
 
+## Month and day between the level and the money. The bar turns red when bills are due.
+func _build_calendar() -> void:
+	_calendar = Control.new()
+	_calendar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_calendar.visible = false
+	root.add_child(_calendar)
+	var plate := Panel.new()
+	plate.add_theme_stylebox_override("panel", UI.box(Color(0.17, 0.11, 0.09, 0.62), 40, Color(1, 1, 1, 0.18), 0))
+	plate.position = Vector2(30, 0)
+	plate.size = Vector2(204, 96)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_calendar.add_child(plate)
+	_day_bar = UI.Bar.new()
+	_day_bar.position = Vector2(88, 58)
+	_day_bar.size = Vector2(130, 22)
+	_day_bar.back_color = Color(0, 0, 0, 0.35)
+	_calendar.add_child(_day_bar)
+	var ic := UI.icon("calendar", 92, 160)
+	ic.size = Vector2(92, 92)
+	_calendar.add_child(ic)
+	_month_label = UI.label("", 36, Color.WHITE, 11, 800)
+	_month_label.position = Vector2(90, 5)
+	_calendar.add_child(_month_label)
+
+
+## Calendar, slump/boom chip and the business button, all from the state of the business.
+func _refresh_business() -> void:
+	var biz: RefCounted = Game.biz
+	var on: bool = _playing and biz.started()
+	if _business_box.visible != on:
+		_business_box.visible = on
+		layout()
+		if on:
+			UI.pop(_business_btn, 1.3, 0.5)
+	_calendar.visible = on
+	if not on:
+		return
+	var near: bool = biz.day() >= City.WARN_DAY and biz.month > 1
+	_day_bar.ratio = biz.clock / City.MONTH_SECONDS
+	_day_bar.fill_color = Color("ff6b5e") if near else Color("ffb938")
+	_month_label.text = "-" + UI.short_number(biz.bills_total()) if near else tr("MONTH_N") % biz.month
+	_month_label.add_theme_color_override("font_color", Color("ff8f80") if near else Color.WHITE)
+	_climate_chip.visible = biz.climate != "normal" or biz.debt > 0
+	if _climate_chip.visible:
+		var kind := "debt" if biz.debt > 0 else str(biz.climate)
+		if _climate_chip.get_meta("kind", "") != kind:
+			_climate_chip.set_meta("kind", kind)
+			var color := Color("e8554a") if kind != "boom" else Color("3fae49")
+			_climate_chip.add_theme_stylebox_override("panel", UI.chip_box(color, color.darkened(0.3)))
+			_climate_icon.texture = Icons.tex("wallet" if kind == "debt" else City.CLIMATES[kind]["icon"], 80)
+		_climate_label.text = "-" + UI.short_number(biz.debt) if kind == "debt" else tr("CLIMATE_" + kind.to_upper())
+	var alert: bool = biz.unread or biz.debt > 0 or biz.has_slacker()
+	if alert and not _business_dot.visible:
+		_business_dot.pivot_offset = _business_dot.size * 0.5
+		UI.pop(_business_dot, 1.5, 0.4)
+	_business_dot.visible = alert
+
+
 ## Running bonuses under the money: the happy streak's tip and the income boost.
 func _build_chips() -> void:
 	_chips = HBoxContainer.new()
@@ -276,8 +355,14 @@ func _build_chips() -> void:
 	_boost_chip = bo[0]
 	_boost_chip_label = bo[1]
 	_chips.add_child(_boost_chip)
+	var cl := UI.chip("trend_down", Color("e8554a"), Color("a83228"))
+	_climate_chip = cl[0]
+	_climate_label = cl[1]
+	_climate_icon = _climate_label.get_parent().get_child(0)
+	_chips.add_child(_climate_chip)
 	_streak_chip.visible = false
 	_boost_chip.visible = false
+	_climate_chip.visible = false
 
 
 func _on_streak(value: int, _broke: bool) -> void:
@@ -295,16 +380,7 @@ func _on_money_changed(_value: int, delta: int) -> void:
 
 func _refresh_money_text() -> void:
 	var v := roundi(_shown_money)
-	_money_label.text = UI.short_number(v) if v >= 100000 else _group(v)
-
-
-static func _group(v: int) -> String:
-	var s := str(absi(v))
-	var out := ""
-	while s.length() > 3:
-		out = "." + s.substr(s.length() - 3) + out
-		s = s.substr(0, s.length() - 3)
-	return ("-" if v < 0 else "") + s + out
+	_money_label.text = UI.short_number(v) if v >= 100000 else UI.grouped(v)
 
 
 func money_icon_center() -> Vector2:
@@ -406,7 +482,7 @@ func quest_text_for(q: Dictionary) -> String:
 	match key:
 		"Q_SELL", "Q_HARVEST":
 			return tr(key) % [goal, tr("PL_" + p.to_upper())]
-		"Q_SERVE", "Q_EARN", "Q_ORDER":
+		"Q_SERVE", "Q_EARN", "Q_ORDER", "Q_DELIVERY":
 			return tr(key) % goal
 	return tr(key)
 
@@ -428,6 +504,8 @@ func quest_icon_for(q: Dictionary) -> Texture2D:
 			return Icons.tex("crown", 128)
 		"order":
 			return Icons.item_tex("scooter")
+		"delivery":
+			return Icons.item_tex("truck_loaded")
 		"unlock":
 			return Icons.tex("lock", 128)
 	return Icons.tex("star", 128)
@@ -528,19 +606,13 @@ func _fit_dock_label(l: Label) -> void:
 func _build_dock() -> void:
 	_upgrades_btn = _dock_button("arrow_up", "orange", 152, "UPGRADES_BTN")
 	_upgrades_btn.pressed.connect(open_upgrades)
-	_upgrades_dot = PanelContainer.new()
-	var dst := UI.box(Color("ff4d4d"), 24)
-	dst.border_color = Color.WHITE
-	dst.set_border_width_all(5)
-	_upgrades_dot.add_theme_stylebox_override("panel", dst)
-	_upgrades_dot.custom_minimum_size = Vector2(48, 48)
-	_upgrades_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ex := UI.label("!", 34, Color.WHITE, 8, 800)
-	ex.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ex.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_upgrades_dot.add_child(ex)
-	_upgrades_btn.add_child(_upgrades_dot)
-	_upgrades_dot.position = Vector2(106, -4)
+	_upgrades_dot = _alert_dot(_upgrades_btn, Vector2(106, -4))
+	_business_btn = _dock_button("store", "blue", 132, "BUSINESS_BTN")
+	_business_btn.pressed.connect(open_business)
+	_business_dot = _alert_dot(_business_btn, Vector2(90, -4))
+	_business_dot.visible = false
+	_business_box = _dock[-1]
+	_business_box.visible = false
 	_boost_btn = _dock_button("bolt", "purple", 132, "BOOST")
 	_boost_label = _dock_labels[-1]
 	_boost_btn.pressed.connect(_on_boost_pressed)
@@ -549,6 +621,24 @@ func _build_dock() -> void:
 	_boost_btn.add_child(_boost_cd)
 	_settings_btn = _dock_button("gear", "white", 104, "")
 	_settings_btn.pressed.connect(open_settings)
+
+
+## Red "!" on the corner of a button that has something new.
+func _alert_dot(b: Button, pos: Vector2) -> PanelContainer:
+	var dot := PanelContainer.new()
+	var st := UI.box(Color("ff4d4d"), 24)
+	st.border_color = Color.WHITE
+	st.set_border_width_all(5)
+	dot.add_theme_stylebox_override("panel", st)
+	dot.custom_minimum_size = Vector2(48, 48)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ex := UI.label("!", 34, Color.WHITE, 8, 800)
+	ex.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ex.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dot.add_child(ex)
+	b.add_child(dot)
+	dot.position = pos
+	return dot
 
 
 func _refresh_buttons() -> void:
@@ -627,7 +717,10 @@ func show_toast(text: String, icon_name: String = "") -> void:
 	pill.add_child(h)
 	_toasts.add_child(pill)
 	while _toasts.get_child_count() > 3:
-		_toasts.get_child(0).queue_free()
+		# Taken out at once: queue_free alone keeps the child count, and the loop, going.
+		var oldest := _toasts.get_child(0)
+		_toasts.remove_child(oldest)
+		oldest.queue_free()
 	pill.modulate.a = 0.0
 	pill.scale = Vector2(0.7, 0.7)
 	pill.resized.connect(func(): pill.pivot_offset = pill.size * 0.5)
@@ -863,6 +956,13 @@ func open_upgrades() -> void:
 	open_panel(Panels.UpgradesPanel.new())
 
 
+func open_business(tab := "") -> void:
+	var p := BusinessPanel.new()
+	var biz: RefCounted = Game.biz
+	p.tab = tab if tab != "" else ("team" if biz.has_slacker() and not biz.unread else "books")
+	open_panel(p)
+
+
 func open_settings() -> void:
 	open_panel(Panels.SettingsPanel.new())
 
@@ -932,6 +1032,7 @@ func _process(delta: float) -> void:
 		_quest_card.scale = Vector2.ONE
 	if Engine.get_process_frames() % 15 == 0 and not _panel_open:
 		_refresh_buttons()
+		_refresh_business()
 
 
 func _wiggle(c: Control) -> void:
